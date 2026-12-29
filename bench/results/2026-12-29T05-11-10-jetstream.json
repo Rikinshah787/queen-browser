@@ -1,0 +1,64 @@
+{
+ "test": "jetstream",
+ "label": "mains, charging, Mac in use by its owner. Brave left out: headless Brave quits after about 32 s",
+ "mode": "headless Chrome and Brave, click-through WebKit window",
+ "options": {
+  "runs": 5,
+  "seed": 521069137,
+  "restSeconds": 45,
+  "maxBackgroundCores": 1
+ },
+ "suiteCommit": "06785cf861ac44855f168cbbe829278c2802e6de",
+ "hardware": {
+  "model": "Mac17,3",
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3",
+  "build": "26C62"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "webkit": "system WebKit, as in Safari 27.3 (22626.1.17.11.6)"
+ },
+ "runs": [
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T05:12:37.539Z",
+    "power": "mains",
+    "batteryPct": 75,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 2.5
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "score": 431.78,
+   "ms": 50930.840709,
+   "backgroundCores": 2.08,
+   "after": {
+    "at": "2026-12-29T05:13:28.687Z",
+    "power": "mains",
+    "batteryPct": 75,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 2.08 cores",
+    "overlapped with a build and a test suite"
+   ]
+  }
+ ],
+ "status": "STOPPED AFTER ONE RUN. DISTURBED: a release build and the full test suite ran on the Mac at the same time. Do not use as a baseline."
+}

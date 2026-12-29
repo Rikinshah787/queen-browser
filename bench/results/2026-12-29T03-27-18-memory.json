@@ -1,0 +1,172 @@
+{
+ "test": "memory",
+ "label": "phase 0 baseline",
+ "mode": "headless (webkit: click-through window)",
+ "hardware": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3"
+ },
+ "browsers": {
+  "webkit": "system WebKit, 27.3 / 22626.1.17.11.6"
+ },
+ "runs": [
+  {
+   "browser": "webkit",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:27:19.002Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     21.98,
+     28.65,
+     23.51
+    ],
+    "heavy": [
+     {
+      "cpu": 439.8,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 111.8,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 99.8,
+      "kind": "other"
+     },
+     {
+      "cpu": 54.6,
+      "kind": "browser"
+     },
+     {
+      "cpu": 22.3,
+      "kind": "other"
+     }
+    ],
+    "quiet": false
+   },
+   "idleMiB": 70,
+   "tabsMiB": 790,
+   "processes": 13,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:27:46.262Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     22.48,
+     28.24,
+     23.51
+    ],
+    "heavy": [
+     {
+      "cpu": 396.7,
+      "kind": "compiler"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T03:27:49.300Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     20.76,
+     27.79,
+     23.38
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "idleMiB": 68,
+   "tabsMiB": 784,
+   "processes": 13,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:28:11.545Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     15.5,
+     26.13,
+     22.88
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T03:28:14.615Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     14.26,
+     25.7,
+     22.75
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "idleMiB": 68,
+   "tabsMiB": 1259,
+   "processes": 13,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:28:36.842Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     10.63,
+     24.13,
+     22.25
+    ],
+    "heavy": [
+     {
+      "cpu": 306.2,
+      "kind": "browser"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  }
+ ],
+ "summary": {
+  "webkit": {
+   "idleMiB": {
+    "n": 3,
+    "median": 68,
+    "min": 68,
+    "max": 70,
+    "spreadPct": 2.9
+   },
+   "tabsMiB": {
+    "n": 3,
+    "median": 790,
+    "min": 784,
+    "max": 1259,
+    "spreadPct": 60.1
+   },
+   "provisionalRuns": 3
+  }
+ }
+}

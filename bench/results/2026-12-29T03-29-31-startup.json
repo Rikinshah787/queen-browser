@@ -1,0 +1,578 @@
+{
+ "test": "startup",
+ "label": "phase 0 baseline",
+ "mode": "headless (webkit: click-through window)",
+ "hardware": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "brave": "159.1.101.68",
+  "webkit": "system WebKit, 27.3 / 22626.1.17.11.6"
+ },
+ "runs": [
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:29:31.063Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.92,
+     20.29,
+     20.94
+    ],
+    "heavy": [
+     {
+      "cpu": 48.7,
+      "kind": "browser"
+     }
+    ],
+    "quiet": false
+   },
+   "readyMs": 560.9532090000001,
+   "firstPageMs": 645.1140840000002,
+   "after": {
+    "at": "2026-12-29T03:29:31.859Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.92,
+     20.29,
+     20.94
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:29:34.930Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.6,
+     19.97,
+     20.83
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "readyMs": 275.75237500000003,
+   "firstPageMs": 489.06383300000016,
+   "after": {
+    "at": "2026-12-29T03:29:35.572Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.6,
+     19.97,
+     20.83
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:29:38.642Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.6,
+     19.97,
+     20.83
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "firstPageMs": 342.2360829999998,
+   "after": {
+    "at": "2026-12-29T03:29:39.017Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.6,
+     19.97,
+     20.83
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T03:29:42.085Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.23,
+     19.64,
+     20.7
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "readyMs": 256.4807089999995,
+   "firstPageMs": 328.4592499999999,
+   "after": {
+    "at": "2026-12-29T03:29:42.571Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     4.23,
+     19.64,
+     20.7
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T03:29:45.644Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.98,
+     19.33,
+     20.59
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "firstPageMs": 147.1491249999999,
+   "after": {
+    "at": "2026-12-29T03:29:45.825Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.98,
+     19.33,
+     20.59
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T03:29:48.893Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.98,
+     19.33,
+     20.59
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "readyMs": 268.73412499999904,
+   "firstPageMs": 313.65070800000103,
+   "after": {
+    "at": "2026-12-29T03:29:49.360Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.82,
+     19.04,
+     20.48
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T03:29:52.431Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.82,
+     19.04,
+     20.48
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "firstPageMs": 148.23058299999684,
+   "after": {
+    "at": "2026-12-29T03:29:52.613Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.82,
+     19.04,
+     20.48
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T03:29:55.681Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.59,
+     18.74,
+     20.36
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "readyMs": 287.6473330000008,
+   "firstPageMs": 334.19183300000077,
+   "after": {
+    "at": "2026-12-29T03:29:56.172Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.59,
+     18.74,
+     20.36
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T03:29:59.277Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.59,
+     18.74,
+     20.36
+    ],
+    "heavy": [
+     {
+      "cpu": 21.5,
+      "kind": "browser"
+     }
+    ],
+    "quiet": false
+   },
+   "readyMs": 340.8155000000006,
+   "firstPageMs": 390.4822920000006,
+   "after": {
+    "at": "2026-12-29T03:29:59.825Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.38,
+     18.45,
+     20.25
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T03:30:02.900Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.38,
+     18.45,
+     20.25
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "readyMs": 290.3208749999976,
+   "firstPageMs": 334.0327079999988,
+   "after": {
+    "at": "2026-12-29T03:30:03.390Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.38,
+     18.45,
+     20.25
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T03:30:06.459Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.35,
+     18.19,
+     20.15
+    ],
+    "heavy": [
+     {
+      "cpu": 20,
+      "kind": "other"
+     }
+    ],
+    "quiet": false
+   },
+   "readyMs": 260.1337080000012,
+   "firstPageMs": 303.48258299999725,
+   "after": {
+    "at": "2026-12-29T03:30:06.918Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.35,
+     18.19,
+     20.15
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T03:30:09.991Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.16,
+     17.9,
+     20.04
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "firstPageMs": 158.13550000000396,
+   "after": {
+    "at": "2026-12-29T03:30:10.183Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.16,
+     17.9,
+     20.04
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T03:30:13.256Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.16,
+     17.9,
+     20.04
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "readyMs": 306.4119999999966,
+   "firstPageMs": 368.7152089999945,
+   "after": {
+    "at": "2026-12-29T03:30:13.782Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.16,
+     17.9,
+     20.04
+    ],
+    "heavy": [
+     {
+      "cpu": 20.3,
+      "kind": "other"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T03:30:16.849Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.07,
+     17.64,
+     19.93
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "firstPageMs": 151.90329100000235,
+   "after": {
+    "at": "2026-12-29T03:30:17.033Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.07,
+     17.64,
+     19.93
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T03:30:20.106Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.39,
+     17.46,
+     19.85
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "readyMs": 276.7960830000011,
+   "firstPageMs": 321.29462500000227,
+   "after": {
+    "at": "2026-12-29T03:30:20.582Z",
+    "power": "battery",
+    "batteryPct": 31,
+    "lowPower": false,
+    "load": [
+     3.39,
+     17.46,
+     19.85
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  }
+ ],
+ "summary": {
+  "chrome": {
+   "readyMs": {
+    "n": 5,
+    "median": 287.647,
+    "min": 268.734,
+    "max": 560.953,
+    "spreadPct": 101.6
+   },
+   "firstPageMs": {
+    "n": 5,
+    "median": 334.033,
+    "min": 313.651,
+    "max": 645.114,
+    "spreadPct": 99.2
+   },
+   "provisionalRuns": 5
+  },
+  "brave": {
+   "readyMs": {
+    "n": 5,
+    "median": 275.752,
+    "min": 256.481,
+    "max": 340.816,
+    "spreadPct": 30.6
+   },
+   "firstPageMs": {
+    "n": 5,
+    "median": 368.715,
+    "min": 303.483,
+    "max": 489.064,
+    "spreadPct": 50.3
+   },
+   "provisionalRuns": 5
+  },
+  "webkit": {
+   "readyMs": {
+    "n": 0
+   },
+   "firstPageMs": {
+    "n": 5,
+    "median": 151.903,
+    "min": 147.149,
+    "max": 342.236,
+    "spreadPct": 128.4
+   },
+   "provisionalRuns": 5
+  }
+ }
+}

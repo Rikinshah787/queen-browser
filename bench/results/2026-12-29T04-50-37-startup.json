@@ -1,0 +1,582 @@
+{
+ "test": "startup",
+ "label": "mains, charging, Mac in use by its owner",
+ "mode": "headless Chrome and Brave, click-through WebKit window",
+ "options": {
+  "runs": 5,
+  "seed": 519836193,
+  "restSeconds": 8,
+  "maxBackgroundCores": 1
+ },
+ "hardware": {
+  "model": "Mac17,3",
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3",
+  "build": "26C62"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "brave": "159.1.101.68",
+  "webkit": "system WebKit, as in Safari 27.3 (22626.1.17.11.6)"
+ },
+ "runs": [
+  {
+   "browser": "brave",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T04:51:16.480Z",
+    "power": "mains",
+    "batteryPct": 50,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 1.63
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    792,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 3.11,
+   "firstPageMs": 535,
+   "after": {
+    "at": "2026-12-29T04:51:17.240Z",
+    "power": "mains",
+    "batteryPct": 50,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 1.63 cores"
+   ]
+  },
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T04:51:54.556Z",
+    "power": "mains",
+    "batteryPct": 51,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 2.7
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 3.97,
+   "firstPageMs": 443,
+   "after": {
+    "at": "2026-12-29T04:51:55.269Z",
+    "power": "mains",
+    "batteryPct": 51,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 2.7 cores"
+   ]
+  },
+  {
+   "browser": "webkit",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T04:52:32.601Z",
+    "power": "mains",
+    "batteryPct": 51,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 1.66
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "backgroundCores": 2.75,
+   "firstPageMs": 265,
+   "after": {
+    "at": "2026-12-29T04:52:33.115Z",
+    "power": "mains",
+    "batteryPct": 51,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 1.66 cores"
+   ]
+  },
+  {
+   "browser": "webkit",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T04:53:10.439Z",
+    "power": "mains",
+    "batteryPct": 52,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 3.29
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "backgroundCores": 3.82,
+   "firstPageMs": 300,
+   "after": {
+    "at": "2026-12-29T04:53:11.069Z",
+    "power": "mains",
+    "batteryPct": 52,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 3.29 cores"
+   ]
+  },
+  {
+   "browser": "chrome",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T04:53:48.405Z",
+    "power": "mains",
+    "batteryPct": 53,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 2.39
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 3.95,
+   "firstPageMs": 514,
+   "after": {
+    "at": "2026-12-29T04:53:49.167Z",
+    "power": "mains",
+    "batteryPct": 53,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 2.39 cores"
+   ]
+  },
+  {
+   "browser": "brave",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T04:54:26.484Z",
+    "power": "mains",
+    "batteryPct": 54,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 3.34
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    798,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 4.2,
+   "firstPageMs": 675,
+   "after": {
+    "at": "2026-12-29T04:54:27.379Z",
+    "power": "mains",
+    "batteryPct": 54,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 3.34 cores"
+   ]
+  },
+  {
+   "browser": "brave",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T04:55:04.739Z",
+    "power": "mains",
+    "batteryPct": 54,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 2.68
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    809,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 4.4,
+   "firstPageMs": 402,
+   "after": {
+    "at": "2026-12-29T04:55:05.381Z",
+    "power": "mains",
+    "batteryPct": 54,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 2.68 cores"
+   ]
+  },
+  {
+   "browser": "webkit",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T04:55:42.699Z",
+    "power": "mains",
+    "batteryPct": 55,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 3.03
+   },
+   "hidden": true,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "backgroundCores": 5.55,
+   "firstPageMs": 257,
+   "after": {
+    "at": "2026-12-29T04:55:43.214Z",
+    "power": "mains",
+    "batteryPct": 55,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "window was covered or hidden",
+    "other programs used 3.03 cores"
+   ]
+  },
+  {
+   "browser": "chrome",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T04:56:20.552Z",
+    "power": "mains",
+    "batteryPct": 56,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 1.92
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 3.76,
+   "firstPageMs": 454,
+   "after": {
+    "at": "2026-12-29T04:56:21.249Z",
+    "power": "mains",
+    "batteryPct": 56,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 1.92 cores"
+   ]
+  },
+  {
+   "browser": "brave",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T04:56:58.552Z",
+    "power": "mains",
+    "batteryPct": 56,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 2.8
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    805,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 3.56,
+   "firstPageMs": 427,
+   "after": {
+    "at": "2026-12-29T04:56:59.199Z",
+    "power": "mains",
+    "batteryPct": 56,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 2.8 cores"
+   ]
+  },
+  {
+   "browser": "chrome",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T04:57:36.509Z",
+    "power": "mains",
+    "batteryPct": 57,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 1.9
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 3.88,
+   "firstPageMs": 392,
+   "after": {
+    "at": "2026-12-29T04:57:37.128Z",
+    "power": "mains",
+    "batteryPct": 57,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 1.9 cores"
+   ]
+  },
+  {
+   "browser": "webkit",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T04:58:14.456Z",
+    "power": "mains",
+    "batteryPct": 57,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 2.82
+   },
+   "hidden": true,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "backgroundCores": 4.61,
+   "firstPageMs": 250,
+   "after": {
+    "at": "2026-12-29T04:58:14.947Z",
+    "power": "mains",
+    "batteryPct": 57,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "window was covered or hidden",
+    "other programs used 2.82 cores"
+   ]
+  },
+  {
+   "browser": "brave",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T04:58:52.269Z",
+    "power": "mains",
+    "batteryPct": 58,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 1.49
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    808,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 3.62,
+   "firstPageMs": 435,
+   "after": {
+    "at": "2026-12-29T04:58:52.935Z",
+    "power": "mains",
+    "batteryPct": 58,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "other programs used 1.49 cores"
+   ]
+  },
+  {
+   "browser": "webkit",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T04:59:04.070Z",
+    "power": "mains",
+    "batteryPct": 58,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.58
+   },
+   "hidden": true,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "backgroundCores": 2.26,
+   "firstPageMs": 236,
+   "after": {
+    "at": "2026-12-29T04:59:04.537Z",
+    "power": "mains",
+    "batteryPct": 58,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window",
+    "window was covered or hidden"
+   ]
+  },
+  {
+   "browser": "chrome",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T04:59:28.784Z",
+    "power": "mains",
+    "batteryPct": 59,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.58
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    1
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+   "backgroundCores": 2.49,
+   "firstPageMs": 412,
+   "after": {
+    "at": "2026-12-29T04:59:29.416Z",
+    "power": "mains",
+    "batteryPct": 59,
+    "charging": true,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": [
+    "no visible window"
+   ]
+  }
+ ],
+ "status": "PROVISIONAL: do not publish as a result. All completed runs are summarised.",
+ "summary": {
+  "chrome": {
+   "firstPageMs": {
+    "n": 5,
+    "median": 443,
+    "min": 392,
+    "max": 514,
+    "spreadPct": 27.5
+   },
+   "valid": 0,
+   "failed": 0
+  },
+  "brave": {
+   "firstPageMs": {
+    "n": 5,
+    "median": 435,
+    "min": 402,
+    "max": 675,
+    "spreadPct": 62.8
+   },
+   "valid": 0,
+   "failed": 0
+  },
+  "webkit": {
+   "firstPageMs": {
+    "n": 5,
+    "median": 257,
+    "min": 236,
+    "max": 300,
+    "spreadPct": 24.9
+   },
+   "valid": 0,
+   "failed": 0
+  }
+ },
+ "comparisons": {
+  "chrome against brave, firstPageMs": "tie (gap is not larger than the spread)",
+  "chrome against webkit, firstPageMs": "loss",
+  "brave against chrome, firstPageMs": "tie (gap is not larger than the spread)",
+  "brave against webkit, firstPageMs": "tie (gap is not larger than the spread)",
+  "webkit against chrome, firstPageMs": "win",
+  "webkit against brave, firstPageMs": "tie (gap is not larger than the spread)"
+ }
+}

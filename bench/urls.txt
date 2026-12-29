@@ -1,0 +1,5 @@
+# Real pages for the pageload test: three ad-funded news sites, and one page with no ads as a control.
+https://www.theguardian.com/international
+https://www.independent.co.uk/
+https://www.cnn.com/
+https://en.wikipedia.org/wiki/Web_browser

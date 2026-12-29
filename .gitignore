@@ -1,0 +1,12 @@
+/target/
+/bench/.work/
+.DS_Store
+*.swp
+# Local editor and agent state
+/.vscode/
+/.idea/
+/.claude/
+# Never commit secrets
+.env
+*.pem
+*.p12

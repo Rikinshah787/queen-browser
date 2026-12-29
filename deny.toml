@@ -1,0 +1,41 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# Rules for dependencies. `./check` runs them with cargo-deny.
+
+[graph]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+
+[advisories]
+# Known vulnerabilities and unsound code always fail. So do crates without a maintainer.
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+
+[licenses]
+# Every license here may be combined with our MPL-2.0 code. Anything else fails.
+allow = ["MPL-2.0", "MIT", "Apache-2.0", "Zlib", "Unicode-3.0"]
+unused-allowed-license = "allow"
+
+[bans]
+wildcards = "deny"
+allow-wildcard-paths = true
+multiple-versions = "warn"
+# The project does not use Chromium or parts of it. See docs/decisions/001-engine.md.
+deny = [
+  { crate = "cef" },
+  { crate = "cef-dll-sys" },
+  { crate = "cef-sys" },
+  { crate = "chromiumoxide" },
+  { crate = "deno_core" },
+  { crate = "headless_chrome" },
+  { crate = "rusty_v8" },
+  { crate = "v8" },
+  { crate = "webview2-com" },
+  { crate = "webview2-com-sys" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

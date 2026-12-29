@@ -1,0 +1,35 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+[package]
+name = "queen-engine-webkit"
+description = "The engine interface on top of the WebKit that ships with macOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+queen-engine.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+libc.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-core-graphics = { workspace = true, features = ["CGEvent", "CGEventSource", "CGEventTypes"] }
+objc2-foundation.workspace = true
+objc2-web-kit.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+queen-testkit.workspace = true
+
+# These tests need the main thread, so they have their own `main`.
+[[test]]
+name = "engine"
+harness = false

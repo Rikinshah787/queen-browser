@@ -1,0 +1,532 @@
+{
+ "test": "memory",
+ "label": "phase 0 baseline",
+ "mode": "headless (webkit: click-through window)",
+ "hardware": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "brave": "159.1.101.68"
+ },
+ "runs": [
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:23:39.933Z",
+    "power": "battery",
+    "batteryPct": 33,
+    "lowPower": false,
+    "load": [
+     35.59,
+     30.99,
+     22.26
+    ],
+    "heavy": [
+     {
+      "cpu": 43.8,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 39.8,
+      "kind": "browser"
+     },
+     {
+      "cpu": 39.2,
+      "kind": "browser"
+     },
+     {
+      "cpu": 33.2,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 33,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 30.2,
+      "kind": "window server"
+     },
+     {
+      "cpu": 26.2,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 23.5,
+      "kind": "compiler"
+     }
+    ],
+    "quiet": false
+   },
+   "idleMiB": 193,
+   "tabsMiB": 751,
+   "processes": 20,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:24:15.377Z",
+    "power": "battery",
+    "batteryPct": 33,
+    "lowPower": false,
+    "load": [
+     41.49,
+     32.94,
+     23.32
+    ],
+    "heavy": [
+     {
+      "cpu": 59.4,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 49,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 48.1,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 47.4,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 45.9,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 45.9,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 45.7,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 33.1,
+      "kind": "compiler"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:24:18.582Z",
+    "power": "battery",
+    "batteryPct": 33,
+    "lowPower": false,
+    "load": [
+     41.49,
+     32.94,
+     23.32
+    ],
+    "heavy": [
+     {
+      "cpu": 97.9,
+      "kind": "other"
+     },
+     {
+      "cpu": 63.1,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 57.8,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 57.6,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 56.6,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 55.4,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 53.8,
+      "kind": "other"
+     },
+     {
+      "cpu": 53.5,
+      "kind": "compiler"
+     }
+    ],
+    "quiet": false
+   },
+   "idleMiB": 170,
+   "tabsMiB": 716,
+   "processes": 16,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:24:48.847Z",
+    "power": "battery",
+    "batteryPct": 33,
+    "lowPower": false,
+    "load": [
+     38.71,
+     33.12,
+     23.77
+    ],
+    "heavy": [
+     {
+      "cpu": 373.7,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 56.2,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 23.2,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T03:24:51.946Z",
+    "power": "battery",
+    "batteryPct": 33,
+    "lowPower": false,
+    "load": [
+     38.71,
+     33.12,
+     23.77
+    ],
+    "heavy": [
+     {
+      "cpu": 141.9,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 104.5,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 78.9,
+      "kind": "browser"
+     },
+     {
+      "cpu": 49.6,
+      "kind": "other"
+     },
+     {
+      "cpu": 20.4,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "idleMiB": 172,
+   "tabsMiB": 716,
+   "processes": 16,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:25:23.956Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     34.4,
+     32.83,
+     24.05
+    ],
+    "heavy": [
+     {
+      "cpu": 158.6,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 55,
+      "kind": "other"
+     },
+     {
+      "cpu": 45.8,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 45.7,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 44.4,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 41.2,
+      "kind": "browser"
+     },
+     {
+      "cpu": 23.8,
+      "kind": "window server"
+     },
+     {
+      "cpu": 23.3,
+      "kind": "compiler"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T03:25:27.081Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     34.4,
+     32.83,
+     24.05
+    ],
+    "heavy": [
+     {
+      "cpu": 267.4,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 68.5,
+      "kind": "other"
+     },
+     {
+      "cpu": 68,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 66.4,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 64.4,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 25.1,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "idleMiB": 248,
+   "tabsMiB": 814,
+   "processes": 23,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:25:56.641Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     29.2,
+     31.7,
+     23.94
+    ],
+    "heavy": [
+     {
+      "cpu": 141.1,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 56.2,
+      "kind": "other"
+     },
+     {
+      "cpu": 52.6,
+      "kind": "other"
+     },
+     {
+      "cpu": 52.2,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 51.9,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 36.5,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 32.8,
+      "kind": "other"
+     },
+     {
+      "cpu": 27.3,
+      "kind": "other"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T03:25:59.794Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     27.91,
+     31.39,
+     23.88
+    ],
+    "heavy": [
+     {
+      "cpu": 291.8,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 61.2,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 59.7,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 50,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 40.5,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 23.9,
+      "kind": "browser"
+     }
+    ],
+    "quiet": false
+   },
+   "idleMiB": 248,
+   "tabsMiB": 810,
+   "processes": 23,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:26:22.951Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     29.88,
+     31.58,
+     24.12
+    ],
+    "heavy": [
+     {
+      "cpu": 98.1,
+      "kind": "compiler"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T03:26:25.999Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     27.57,
+     31.07,
+     23.98
+    ],
+    "heavy": [
+     {
+      "cpu": 99.1,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 21.4,
+      "kind": "other"
+     }
+    ],
+    "quiet": false
+   },
+   "idleMiB": 170,
+   "tabsMiB": 708,
+   "processes": 16,
+   "tabs": 10,
+   "after": {
+    "at": "2026-12-29T03:26:45.707Z",
+    "power": "battery",
+    "batteryPct": 32,
+    "lowPower": false,
+    "load": [
+     21.23,
+     29.42,
+     23.56
+    ],
+    "heavy": [
+     {
+      "cpu": 97.6,
+      "kind": "compiler"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  }
+ ],
+ "summary": {
+  "chrome": {
+   "idleMiB": {
+    "n": 3,
+    "median": 248,
+    "min": 193,
+    "max": 248,
+    "spreadPct": 22.2
+   },
+   "tabsMiB": {
+    "n": 3,
+    "median": 810,
+    "min": 751,
+    "max": 814,
+    "spreadPct": 7.8
+   },
+   "provisionalRuns": 3
+  },
+  "brave": {
+   "idleMiB": {
+    "n": 3,
+    "median": 170,
+    "min": 170,
+    "max": 172,
+    "spreadPct": 1.2
+   },
+   "tabsMiB": {
+    "n": 3,
+    "median": 716,
+    "min": 708,
+    "max": 716,
+    "spreadPct": 1.1
+   },
+   "provisionalRuns": 3
+  }
+ }
+}

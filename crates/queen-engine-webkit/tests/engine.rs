@@ -1,0 +1,906 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Tests of the engine interface against a local server, one or more for each
+//! "must have" in section 9.3 of `docs/research/03-agent.md`.
+
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use objc2::rc::{Retained, autoreleasepool};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_foundation::{MainThreadMarker, NSSize};
+use queen_engine::*;
+use queen_engine_webkit::WebKitEngine;
+use queen_engine_webkit::native::ShellWindow;
+use queen_testkit::{Request, Response, Server, pump_for, run_all, wait_for, wait_until};
+
+const LIMIT: Duration = Duration::from_secs(5);
+
+fn main() -> ExitCode {
+    let mtm = MainThreadMarker::new().expect("main thread");
+    // No Dock icon, and the tests never take the keyboard focus from the user.
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    run_all(&[
+        ("01_open_reload_back_forward", open_reload_back_forward),
+        ("01_redirect_reports_final_address", redirect_reports_final_address),
+        ("01_stop", stop),
+        ("01_failed_load_keeps_old_address", failed_load_keeps_old_address),
+        ("01_address_never_ahead_of_page", address_never_ahead_of_page),
+        ("01_newer_load_does_not_rename_page", newer_load_does_not_rename_page),
+        ("01_address_when_page_replaces_itself", address_when_page_replaces_itself),
+        ("01_address_when_server_redirects", address_when_server_redirects),
+        ("01_address_when_going_back_and_forward", address_when_going_back_and_forward),
+        ("01_address_when_reloading", address_when_reloading),
+        ("01_address_of_images_and_text", address_of_images_and_text),
+        ("01_address_when_page_starts_another_load", address_when_page_starts_another_load),
+        ("01_address_when_window_opens_during_load", address_when_window_opens_during_load),
+        ("01_push_state_changes_address", push_state_changes_address),
+        ("02_script_is_isolated", script_is_isolated),
+        ("02_script_in_cross_site_frame", script_in_cross_site_frame),
+        ("02_script_time_limit_and_errors", script_time_limit_and_errors),
+        ("03_elements", elements),
+        ("04_click_text_key_scroll", click_text_key_scroll),
+        ("04_background_input_is_refused", background_input_is_refused),
+        ("05_screenshot", screenshot),
+        ("06_dialogs", dialogs),
+        ("06_unanswered_dialog_is_cancelled", unanswered_dialog_is_cancelled),
+        ("06_new_window", new_window),
+        ("06_popup_without_click_is_blocked", popup_without_click_is_blocked),
+        ("06_file_chooser", file_chooser),
+        ("06_downloads_are_refused", downloads_are_refused),
+        ("07_policy_stops_form_before_sending", policy_stops_form_before_sending),
+        ("07_only_web_addresses_load", only_web_addresses_load),
+        ("08_temporary_sessions_share_nothing", temporary_sessions_share_nothing),
+        ("08_named_session_returns", named_session_returns),
+        ("09_old_labels_fail", old_labels_fail),
+        ("09_history_gives_new_id", history_gives_new_id),
+        ("10_unknown_ids_are_errors", unknown_ids_are_errors),
+        ("10_developer_tools_only_in_debug", developer_tools_only_in_debug),
+    ])
+}
+
+/// An engine, a window with one page in it, and everything that happened.
+struct Bench {
+    engine: Rc<WebKitEngine>,
+    window: Retained<ShellWindow>,
+    events: Rc<RefCell<Vec<Event>>>,
+    session: SessionId,
+    page: PageId,
+}
+
+impl Bench {
+    fn new() -> Self {
+        let mtm = MainThreadMarker::new().expect("main thread");
+        let engine = Rc::new(WebKitEngine::new(mtm));
+        let events: Rc<RefCell<Vec<Event>>> = Rc::default();
+        let log = events.clone();
+        engine.set_event_handler(Box::new(move |event| log.borrow_mut().push(event)));
+        let session = engine.open_session(SessionKind::Temporary).expect("session");
+        let page = engine.open_page(session).expect("page");
+        let window = ShellWindow::new(NSSize::new(800.0, 600.0), |_| false, || {}, mtm);
+        let bench = Self { engine, window, events, session, page };
+        let view = bench.engine.view(page).expect("view");
+        let content = bench.window.contentView().expect("content view");
+        view.setFrame(content.bounds());
+        content.addSubview(&view);
+        bench.window.orderFrontRegardless();
+        bench
+    }
+
+    fn open(&self, address: &str) {
+        self.open_in(self.page, address);
+    }
+
+    fn open_in(&self, page: PageId, address: &str) {
+        self.start(page, address);
+        self.wait_loaded(page);
+    }
+
+    fn start(&self, page: PageId, address: &str) {
+        self.events.borrow_mut().clear();
+        let address = WebAddress::parse(address).expect("address");
+        self.engine.navigate(page, &address).expect("navigate");
+    }
+
+    #[track_caller]
+    fn wait_loaded(&self, page: PageId) {
+        self.wait_event("load", |e| matches!(e, Event::LoadFinished { page: p } if *p == page));
+        assert!(wait_until(|| self.state(page).main_frame.is_some()), "main frame");
+    }
+
+    #[track_caller]
+    fn wait_event(&self, what: &str, test: impl Fn(&Event) -> bool) -> Event {
+        wait_for(what, || self.events.borrow().iter().find(|e| test(e)).cloned())
+    }
+
+    fn saw(&self, test: impl Fn(&Event) -> bool) -> bool {
+        self.events.borrow().iter().any(test)
+    }
+
+    fn state(&self, page: PageId) -> PageState {
+        self.engine.page_state(page).expect("state")
+    }
+
+    fn title_becomes(&self, title: &str) -> bool {
+        wait_until(|| self.state(self.page).title.raw() == title)
+    }
+
+    fn address(&self) -> String {
+        self.state(self.page).address.map(|a| a.as_str().to_owned()).unwrap_or_default()
+    }
+
+    fn main_frame(&self, page: PageId) -> FrameId {
+        self.state(page).main_frame.expect("main frame")
+    }
+
+    fn script_in(&self, page: PageId, frame: FrameId, body: &str) -> Result<String> {
+        self.ask(|reply| self.engine.run_script(page, frame, body, LIMIT, reply))
+            .map(Untrusted::into_raw)
+    }
+
+    fn script(&self, body: &str) -> String {
+        self.script_in(self.page, self.main_frame(self.page), body).expect(body)
+    }
+
+    fn ask<T: 'static>(&self, call: impl FnOnce(Reply<T>)) -> Result<T> {
+        let slot: Rc<RefCell<Option<Result<T>>>> = Rc::default();
+        let put = slot.clone();
+        call(Box::new(move |result| *put.borrow_mut() = Some(result)));
+        assert!(slot.borrow().is_none(), "a reply must not come during the call");
+        wait_for("reply", || slot.borrow_mut().take())
+    }
+
+    #[track_caller]
+    fn find(&self, selector: &str) -> ElementInfo {
+        let frame = self.main_frame(self.page);
+        let found = self
+            .ask(|r| self.engine.find_elements(self.page, frame, selector, 1, r))
+            .expect(selector);
+        found.into_iter().next().expect(selector)
+    }
+
+    #[track_caller]
+    fn click(&self, selector: &str) {
+        let at = self.find(selector).rect.center();
+        self.engine.send_input(self.page, InputEvent::Click(at)).expect("click");
+    }
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        self.window.close();
+    }
+}
+
+/// A picture of one dot. All its bytes are also valid text.
+const GIF: &str = "GIF89a\x01\0\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
+
+fn site(request: &Request) -> Response {
+    match request.path.split('?').next().unwrap_or_default() {
+        "/a" => Response::html("<title>A</title><h1>page a</h1>"),
+        "/b" => Response::html("<title>B</title><h1>page b</h1>"),
+        "/slow" => Response::html("<title>slow</title>").after(Duration::from_secs(3)),
+        // Its title is its own address, so a wrong pair is easy to see.
+        "/named" | "/named-slow" => {
+            let own = format!("http://{}{}", request.header("Host").unwrap_or("?"), request.path);
+            let slow = request.path.starts_with("/named-slow");
+            Response::html(format!(
+                "<title>{own}</title><a target=_blank href=/b>open</a><script>
+                   const next = new URLSearchParams(location.search).get('go');
+                   if (next) location = next;
+                 </script>"
+            ))
+            .with_header("Cache-Control", "no-store")
+            .after(Duration::from_millis(if slow { 700 } else { 0 }))
+        }
+        "/to" => Response::redirect(request.path.split_once('?').map_or("/b", |(_, to)| to)),
+        "/image" => Response::html(GIF).with_header("Content-Type", "image/gif"),
+        "/text" => Response::html("plain").with_header("Content-Type", "text/plain"),
+        "/redirect" => Response::redirect("/b"),
+        "/redirect-file" => Response::redirect("file:///etc/hosts"),
+        "/frames" => {
+            let port = request.header("Host").and_then(|h| h.split(':').nth(1)).unwrap_or("0");
+            Response::html(format!(
+                "<title>frames</title><iframe src='http://localhost:{port}/b'></iframe>"
+            ))
+        }
+        "/cookie" => {
+            let cookie = request.header("Cookie").unwrap_or("none");
+            Response::html(format!("<p>{cookie}</p>"))
+                .with_header("Set-Cookie", "id=secret; Max-Age=9999")
+        }
+        "/file.zip" => Response::html("x").with_header("Content-Type", "application/zip"),
+        "/attachment" => Response::html("x")
+            .with_header("Content-Disposition", "attachment; filename=\"a.html\""),
+        "/form" => Response::html(
+            "<form method=post action=/send><input name=card value=4111><button>go</button></form>",
+        ),
+        "/send" => Response::html("<title>sent</title>"),
+        _ => Response::not_found(),
+    }
+}
+
+fn page(html: &'static str) -> Server {
+    Server::start(move |r| if r.path == "/" { Response::html(html) } else { site(r) })
+}
+
+fn open_reload_back_forward() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    assert_eq!(b.state(b.page).title.raw(), "A");
+    assert_eq!(b.engine.back(b.page), Err(EngineError::NoHistory));
+    b.open(&server.url("/b"));
+    assert!(b.state(b.page).can_go_back);
+
+    b.events.borrow_mut().clear();
+    b.engine.back(b.page).expect("back");
+    b.wait_loaded(b.page);
+    assert_eq!(b.address(), server.url("/a"));
+
+    b.events.borrow_mut().clear();
+    b.engine.forward(b.page).expect("forward");
+    b.wait_loaded(b.page);
+    assert_eq!(b.address(), server.url("/b"));
+
+    let before = server.requests("/b").len();
+    b.events.borrow_mut().clear();
+    b.engine.reload(b.page).expect("reload");
+    b.wait_loaded(b.page);
+    assert_eq!(server.requests("/b").len(), before + 1);
+}
+
+fn redirect_reports_final_address() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/redirect"));
+    assert_eq!(b.address(), server.url("/b"));
+    let target = server.url("/b");
+    assert!(b.saw(|e| matches!(e, Event::Redirected { to, .. } if *to.raw() == target)));
+}
+
+fn stop() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    b.start(b.page, &server.url("/slow"));
+    b.wait_event("start", |e| matches!(e, Event::LoadStarted { .. }));
+    let start = Instant::now();
+    b.engine.stop(b.page).expect("stop");
+    let event = b.wait_event("cancel", |e| matches!(e, Event::LoadFailed { .. }));
+    assert!(start.elapsed() < Duration::from_secs(2), "stopping must not wait for the server");
+    let Event::LoadFailed { committed, error, .. } = event else { unreachable!() };
+    assert_eq!((committed, error.kind), (false, LoadErrorKind::Cancelled));
+    assert_eq!(b.address(), server.url("/a"));
+}
+
+fn failed_load_keeps_old_address() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    // Nothing on this Mac listens on port 1111.
+    b.start(b.page, "http://127.0.0.1:1111/");
+    let event = b.wait_event("failure", |e| matches!(e, Event::LoadFailed { .. }));
+    let Event::LoadFailed { error, .. } = event else { unreachable!() };
+    assert_eq!(error.kind, LoadErrorKind::CannotConnect, "{error:?}");
+    assert_eq!(b.address(), server.url("/a"));
+}
+
+/// While a page of another site loads, the old page is still on screen, so its
+/// address must stay too. Otherwise a page could show itself under a false name.
+fn address_never_ahead_of_page() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    let slow = server.other_site_url("/slow");
+    let watch = Watch::start(&b);
+    b.start(b.page, &slow);
+    let mut before_commit = Vec::new();
+    wait_for("commit", || {
+        let committed = b.saw(|e| matches!(e, Event::Committed { .. }));
+        if !committed {
+            before_commit.push(b.address());
+        }
+        committed.then_some(())
+    });
+    assert!(before_commit.len() > 10);
+    assert!(before_commit.iter().all(|a| *a == server.url("/a")), "{before_commit:?}");
+
+    // From the commit on, the address is that of the new page, or unknown for a moment.
+    b.settles_at(&slow);
+    watch.check(&[&server.url("/a"), &slow]);
+}
+
+/// A page can appear just after the user has asked for another one. It must get
+/// its own address, not that of the next page. The moment matters, so this tries
+/// many. The next page takes three seconds, so its address is wrong before that.
+fn newer_load_does_not_rename_page() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let next = server.other_site_url("/slow");
+    let wrong: Rc<RefCell<Vec<u64>>> = Rc::default();
+    let delay = Rc::new(Cell::new(0));
+    let (weak, log, now) = (Rc::downgrade(&b.engine), wrong.clone(), delay.clone());
+    let (page, bad) = (b.page, next.clone());
+    b.engine.set_event_handler(Box::new(move |_| {
+        let state = weak.upgrade().and_then(|engine| engine.page_state(page).ok());
+        if state.and_then(|s| s.address).is_some_and(|a| a.as_str() == bad) {
+            log.borrow_mut().push(now.get());
+        }
+    }));
+    let next = WebAddress::parse(&next).expect("address");
+    // The bad moment is about a millisecond long and comes early, so the short
+    // delays get many more tries. With fewer, the old bug sometimes got through.
+    for millis in (0..60).chain((0..15).cycle().take(120)) {
+        delay.set(millis);
+        let first = WebAddress::parse(&server.url(&format!("/a?{millis}"))).expect("address");
+        b.engine.navigate(b.page, &first).expect("navigate");
+        pump_for(Duration::from_millis(millis));
+        b.engine.navigate(b.page, &next).expect("navigate");
+        pump_for(Duration::from_millis(60));
+        b.engine.stop(b.page).expect("stop");
+        pump_for(Duration::from_millis(5));
+    }
+    assert_eq!(*wrong.borrow(), Vec::<u64>::new(), "the address was wrong after these delays");
+}
+
+/// What the engine said about the page at the moment of each event.
+struct Watch(Seen);
+
+/// The kind of event, the address and the title.
+type Seen = Rc<RefCell<Vec<(&'static str, String, String)>>>;
+
+impl Watch {
+    fn start(b: &Bench) -> Self {
+        let seen = Seen::default();
+        let (weak, log, events, page) =
+            (Rc::downgrade(&b.engine), seen.clone(), b.events.clone(), b.page);
+        events.borrow_mut().clear();
+        b.engine.set_event_handler(Box::new(move |event| {
+            let state = weak.upgrade().and_then(|engine| engine.page_state(page).ok());
+            if let Some(state) = state.filter(|_| event.page() == page) {
+                let address = state.address.map(|a| a.as_str().to_owned()).unwrap_or_default();
+                let what = match event {
+                    Event::Committed { .. } => "commit",
+                    Event::LoadFinished { .. } => "finish",
+                    _ => "",
+                };
+                log.borrow_mut().push((what, address, state.title.raw().to_owned()));
+            }
+            events.borrow_mut().push(event);
+        }));
+        Self(seen)
+    }
+
+    /// `pages` are the pages that came on screen, in order. The first was there
+    /// already. At every event the address must be that of the page on screen, or
+    /// empty. If the page has a title, both must belong together.
+    #[track_caller]
+    fn check(&self, pages: &[&str]) {
+        let seen = self.0.borrow();
+        let mut on_screen = 0;
+        for (what, address, title) in seen.iter() {
+            on_screen += usize::from(*what == "commit");
+            let page = pages.get(on_screen).expect("more pages than expected");
+            assert!(address.is_empty() || address == page, "{address} on {page}: {seen:#?}");
+            assert!(*what != "finish" || address == page, "finished without address: {seen:#?}");
+            let named = title.starts_with("http") && !address.is_empty();
+            assert!(!named || title == address, "{title} at {address}: {seen:#?}");
+        }
+        assert_eq!(on_screen + 1, pages.len(), "pages on screen: {seen:#?}");
+        let last = seen.last().map(|(_, address, _)| address.as_str());
+        assert_eq!(last, pages.last().copied(), "the last address: {seen:#?}");
+    }
+}
+
+impl Bench {
+    /// Waits for the address, and then a little longer for a late change.
+    #[track_caller]
+    fn settles_at(&self, address: &str) {
+        assert!(wait_until(|| self.address() == address), "{} not {address}", self.address());
+        pump_for(Duration::from_millis(150));
+    }
+}
+
+fn address_when_page_replaces_itself() {
+    let (server, b) = (Server::start(site), Bench::new());
+    for next in [server.other_site_url("/named"), server.other_site_url("/named-slow")] {
+        let first = server.url("/named");
+        b.open(&first);
+        let watch = Watch::start(&b);
+        b.script(&format!("location.replace('{next}')"));
+        b.settles_at(&next);
+        watch.check(&[&first, &next]);
+    }
+}
+
+fn address_when_server_redirects() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let (first, last) = (server.url("/named"), server.other_site_url("/named-slow"));
+    b.open(&first);
+    let watch = Watch::start(&b);
+    // Two redirects: to the other site and back, and then to the other site.
+    let middle = server.url(&format!("/to?{last}"));
+    b.start(b.page, &server.other_site_url(&format!("/to?{middle}")));
+    b.settles_at(&last);
+    watch.check(&[&first, &last]);
+    assert!(b.saw(|e| matches!(e, Event::Redirected { .. })));
+}
+
+fn address_when_going_back_and_forward() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let (one, two) = (server.url("/named-slow"), server.other_site_url("/named-slow"));
+    b.open(&one);
+    b.open(&two);
+    let watch = Watch::start(&b);
+    b.engine.back(b.page).expect("back");
+    b.settles_at(&one);
+    b.engine.forward(b.page).expect("forward");
+    b.settles_at(&two);
+    watch.check(&[&two, &one, &two]);
+}
+
+fn address_when_reloading() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let first = server.url("/named-slow");
+    b.open(&first);
+    let watch = Watch::start(&b);
+    b.engine.reload(b.page).expect("reload");
+    b.wait_event("commit", |e| matches!(e, Event::Committed { .. }));
+    b.settles_at(&first);
+    watch.check(&[&first, &first]);
+}
+
+/// These documents are made by WebKit itself and have no scripts of their own.
+fn address_of_images_and_text() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let first = server.url("/named");
+    b.open(&first);
+    let (image, text) = (server.other_site_url("/image"), server.url("/text"));
+    let watch = Watch::start(&b);
+    b.start(b.page, &image);
+    b.settles_at(&image);
+    b.start(b.page, &text);
+    b.settles_at(&text);
+    watch.check(&[&first, &image, &text]);
+}
+
+/// The page starts a slow load of another site at once, or while the user already
+/// waits for a third one. Stopping that load must not change anything either.
+fn address_when_page_starts_another_load() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let first = server.url("/named");
+    b.open(&first);
+    let slow = server.other_site_url("/slow");
+    let jumps = server.url(&format!("/named?go={slow}"));
+    let watch = Watch::start(&b);
+    b.start(b.page, &jumps);
+    wait_for("the slow request", || server.requests("/slow").pop());
+    pump_for(Duration::from_millis(300));
+    assert_eq!(b.address(), jumps);
+    b.start(b.page, &server.other_site_url("/slow?user"));
+    pump_for(Duration::from_millis(100));
+    b.script(&format!("location = '{slow}?page'"));
+    pump_for(Duration::from_millis(300));
+    assert_eq!(b.address(), jumps);
+    b.engine.stop(b.page).expect("stop");
+    b.settles_at(&jumps);
+    watch.check(&[&first, &jumps]);
+}
+
+fn address_when_window_opens_during_load() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let first = server.url("/named");
+    b.open(&first);
+    let at = b.find("a").rect.center();
+    let watch = Watch::start(&b);
+    b.start(b.page, &server.other_site_url("/slow"));
+    pump_for(Duration::from_millis(200));
+    b.engine.send_input(b.page, InputEvent::Click(at)).expect("click");
+    b.wait_event("window", |e| matches!(e, Event::WindowOpened { .. }));
+    pump_for(Duration::from_millis(200));
+    watch.check(&[&first]);
+}
+
+fn push_state_changes_address() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    b.script("history.pushState(null, '', '/pushed')");
+    assert!(wait_until(|| b.address() == server.url("/pushed")), "{}", b.address());
+}
+
+fn script_is_isolated() {
+    let server = page(
+        "<script>
+           window.secret = 'page';
+           document.title = [typeof __queen, typeof webkit].join();
+           JSON.stringify = () => 'hacked';
+           Document.prototype.querySelectorAll = () => { throw 1 };
+         </script><img id=__queen name=__queen><p>hi</p>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    // The page saw neither our object nor a way to send us messages.
+    assert_eq!(b.state(b.page).title.raw(), "undefined,undefined");
+    // We do not see the page's variables, and its changes do not affect us.
+    assert_eq!(b.script("return typeof window.secret"), "\"undefined\"");
+    assert_eq!(b.script("return {a: [1, 'x']}"), "{\"a\":[1,\"x\"]}");
+    assert_eq!(b.find("p").text.raw(), "hi");
+}
+
+fn script_in_cross_site_frame() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/frames"));
+    assert!(wait_until(|| b.engine.frames(b.page).expect("frames").len() == 2));
+    let frames = b.engine.frames(b.page).expect("frames");
+    assert_eq!(frames[0], b.main_frame(b.page));
+    let title = b.script_in(b.page, frames[1], "return [document.title, location.hostname]");
+    assert_eq!(title.expect("script"), "[\"B\",\"localhost\"]");
+    let origin = server.other_site_url("");
+    assert!(b.saw(|e| matches!(e, Event::FrameAdded { frame, origin: o, main: false, .. }
+        if *frame == frames[1] && *o.raw() == origin)));
+}
+
+fn script_time_limit_and_errors() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    let frame = b.main_frame(b.page);
+    let short = Duration::from_millis(200);
+    let endless = "await new Promise(() => {})";
+    let slow = b.ask(|r| b.engine.run_script(b.page, frame, endless, short, r));
+    assert_eq!(slow, Err(EngineError::TimedOut));
+    let error = b.script_in(b.page, frame, "throw new Error('oops')");
+    assert!(matches!(&error, Err(EngineError::Script(text)) if text.contains("oops")), "{error:?}");
+}
+
+fn elements() {
+    let server = page(
+        "<style>body{margin:0} div{position:absolute;width:100px;height:50px}</style>
+         <div id=a style='left:10px;top:20px'>first</div>
+         <div id=hidden style='visibility:hidden'>x</div>
+         <div id=far style='top:5000px'>y</div>
+         <div id=under style='left:300px;top:20px'>u</div>
+         <div id=over style='left:300px;top:20px' aria-label=cover></div>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    let a = b.find("#a");
+    assert_eq!(a.rect, Rect { x: 10.0, y: 20.0, width: 100.0, height: 50.0 });
+    assert_eq!((a.tag.raw().as_str(), a.text.raw().as_str(), a.visible), ("div", "first", true));
+    assert!(!b.find("#hidden").visible);
+    assert!(!b.find("#far").visible);
+
+    let at = |x, y| b.ask(|r| b.engine.element_at(b.page, Point { x, y }, r)).expect("point");
+    assert_eq!(at(20.0, 30.0).map(|e| e.element), Some(a.element));
+    assert_eq!(at(320.0, 30.0).map(|e| e.text.into_raw()), Some("cover".into()));
+    assert!(at(-5.0, 5.0).is_none());
+
+    let bad = b.ask(|r| b.engine.find_elements(b.page, a.element.frame, "[[", 5, r));
+    assert!(matches!(bad, Err(EngineError::InvalidArgument(_))));
+}
+
+fn click_text_key_scroll() {
+    let server = page(
+        "<body style='margin:0;height:5000px'><input id=i><button id=go>go</button><script>
+           const log = (e) => { document.title += ' ' + e.type + (e.key || '') + e.isTrusted; };
+           go.onclick = log; i.onkeydown = (e) => { if (e.key == 'Enter') log(e) };
+         </script>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    let title_has = |text: &str| wait_until(|| b.state(b.page).title.raw().contains(text));
+    let value = "return document.querySelector('#i').value";
+    b.click("#go");
+    assert!(title_has("clicktrue"));
+
+    b.click("#i");
+    assert!(wait_until(|| b.script("return document.activeElement.id") == "\"i\""));
+    let send = |input| b.engine.send_input(b.page, input).expect("input");
+    send(InputEvent::Text("héllo".into()));
+    assert!(wait_until(|| b.script(value) == "\"héllo\""));
+    send(InputEvent::Key(Key::Backspace));
+    assert!(wait_until(|| b.script(value) == "\"héll\""));
+    send(InputEvent::Key(Key::Enter));
+    assert!(title_has("keydownEntertrue"));
+
+    send(InputEvent::Scroll { at: Point { x: 300.0, y: 300.0 }, dy: 200.0 });
+    assert!(wait_until(|| b.script("return scrollY > 100") == "true"));
+    let outside = b.engine.send_input(b.page, InputEvent::Click(Point { x: 9999.0, y: 1.0 }));
+    assert!(matches!(outside, Err(EngineError::InvalidArgument(_))));
+}
+
+fn background_input_is_refused() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let hidden = b.engine.open_page(b.session).expect("page");
+    b.open_in(hidden, &server.url("/a"));
+    assert!(!b.engine.capabilities().background_input);
+    let result = b.engine.send_input(hidden, InputEvent::Text("x".into()));
+    assert_eq!(result, Err(EngineError::Unsupported(Feature::BackgroundInput)));
+}
+
+fn screenshot() {
+    let server = page("<body style='margin:0;background:rgb(255,0,0)'>");
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    let whole = b.ask(|r| b.engine.screenshot(b.page, None, LIMIT, r)).expect("screenshot");
+    assert_eq!(&whole.png[1..4], b"PNG");
+    let area = Rect { x: 0.0, y: 0.0, width: 80.0, height: 60.0 };
+    let part = b.ask(|r| b.engine.screenshot(b.page, Some(area), LIMIT, r)).expect("screenshot");
+    assert_eq!(whole.width / part.width, 10);
+    assert_eq!(part.width / 80, part.height / 60);
+}
+
+fn next_dialog(b: &Bench) -> (DialogId, String) {
+    let event = b.wait_event("dialog", |e| matches!(e, Event::DialogOpened { .. }));
+    b.events.borrow_mut().clear();
+    let Event::DialogOpened { dialog, message, .. } = event else { unreachable!() };
+    (dialog, message.into_raw())
+}
+
+fn dialogs() {
+    let server = page(
+        "<button onclick=\"alert('one'); document.title =
+           [confirm('two'), confirm('three'), prompt('four', 'x')].join()\">go</button>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    b.click("button");
+    for (text, answer) in [
+        ("one", DialogAnswer::Accept),
+        ("two", DialogAnswer::Accept),
+        ("three", DialogAnswer::Cancel),
+        ("four", DialogAnswer::AcceptText("typed".into())),
+    ] {
+        let (dialog, message) = next_dialog(&b);
+        assert_eq!(message, text);
+        b.engine.answer_dialog(dialog, answer).expect("answer");
+        let again = b.engine.answer_dialog(dialog, DialogAnswer::Accept);
+        assert_eq!(again, Err(EngineError::AlreadyAnswered));
+    }
+    assert!(b.title_becomes("true,false,typed"));
+}
+
+/// WebKit ends the program if a dialog is never answered.
+fn unanswered_dialog_is_cancelled() {
+    let server = page("<button onclick=\"confirm('x')\">go</button>");
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    b.click("button");
+    let (dialog, _) = next_dialog(&b);
+    b.engine.close_page(b.page).expect("close");
+    let late = b.engine.answer_dialog(dialog, DialogAnswer::Accept);
+    assert_eq!(late, Err(EngineError::AlreadyAnswered));
+    pump_for(Duration::from_millis(200));
+}
+
+/// The new page is a full page of the same session, with its own identity, its own
+/// isolated script and its own events.
+fn new_window() {
+    let server = page("<a href=/cookie target=_blank>open</a>");
+    let b = Bench::new();
+    b.open(&server.url("/cookie"));
+    b.open(&server.url("/"));
+    b.click("a");
+    let event = b.wait_event("new window", |e| matches!(e, Event::WindowOpened { .. }));
+    let Event::WindowOpened { page, opened, address } = event else { unreachable!() };
+    assert_eq!((page, address.raw()), (b.page, &server.url("/cookie")));
+    b.wait_loaded(opened);
+    let state = b.state(opened);
+    assert_eq!(state.session, b.session);
+    assert_eq!(state.address.map(|a| a.as_str().to_owned()), Some(server.url("/cookie")));
+    assert_eq!(cookies_sent(&server), [None, Some("id=secret".into())]);
+    let own = b.script_in(opened, b.main_frame(opened), "return location.pathname");
+    assert_eq!(own.expect("script"), "\"/cookie\"");
+    // Neither page got the other one's messages.
+    assert_eq!(b.engine.frames(b.page).expect("frames"), [b.main_frame(b.page)]);
+    assert_eq!(b.address(), server.url("/"));
+    assert!(b.engine.close_session(b.session) == Err(EngineError::SessionInUse));
+    b.engine.close_page(opened).expect("close");
+    assert_eq!(b.script("return 1"), "1");
+}
+
+fn popup_without_click_is_blocked() {
+    let server = page(
+        "<a href=/b target=_blank id=a>x</a><script>window.open('/b'); a.click();
+         document.title = 'done'</script>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    pump_for(Duration::from_millis(500));
+    assert_eq!(b.state(b.page).title.raw(), "done");
+    assert!(!b.saw(|e| matches!(e, Event::WindowOpened { .. })));
+    assert!(server.requests("/b").is_empty());
+}
+
+fn file_chooser() {
+    let server = page(
+        "<input type=file multiple onchange=\"document.title =
+           Array.from(this.files, (f) => f.name + f.size).join()\">",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    b.click("input");
+    let event = b.wait_event("chooser", |e| matches!(e, Event::FileChooserOpened { .. }));
+    let Event::FileChooserOpened { chooser, multiple, .. } = event else { unreachable!() };
+    assert!(multiple);
+    let name = format!("queen-{}.txt", std::process::id());
+    let file = std::env::temp_dir().join(&name);
+    std::fs::write(&file, "12345").expect("temporary file");
+    b.engine.answer_file_chooser(chooser, std::slice::from_ref(&file)).expect("answer");
+    let chosen = b.title_becomes(&format!("{name}5"));
+    std::fs::remove_file(&file).expect("remove temporary file");
+    assert!(chosen);
+}
+
+fn downloads_are_refused() {
+    let server = page("<a href=/a download=x.html>save</a>");
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    for path in ["/file.zip", "/attachment"] {
+        b.start(b.page, &server.url(path));
+        b.wait_event(path, |e| matches!(e, Event::DownloadBlocked { .. }));
+        assert_eq!(b.address(), server.url("/"));
+    }
+    b.events.borrow_mut().clear();
+    b.click("a");
+    b.wait_event("download link", |e| matches!(e, Event::DownloadBlocked { .. }));
+    assert!(server.requests("/a").is_empty());
+
+    assert!(!b.engine.capabilities().downloads);
+    let address = WebAddress::parse(&server.url("/a")).expect("address");
+    let result = b.ask(|r| b.engine.download(b.page, &address, PathBuf::from("/x"), r));
+    assert_eq!(result, Err(EngineError::Unsupported(Feature::Downloads)));
+}
+
+fn policy_stops_form_before_sending() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let asked: Rc<RefCell<Vec<NavigationRequest>>> = Rc::default();
+    let log = asked.clone();
+    b.engine.set_navigation_policy(Box::new(move |request| {
+        log.borrow_mut().push(request.clone());
+        if request.cause == NavigationCause::FormSubmit {
+            NavigationDecision::Block(BlockReason::Policy("test".into()))
+        } else {
+            NavigationDecision::Allow
+        }
+    }));
+    b.open(&server.url("/form"));
+    b.click("button");
+    b.wait_event("block", |e| matches!(e, Event::NavigationBlocked { .. }));
+    pump_for(Duration::from_millis(300));
+    assert!(server.requests("/send").is_empty(), "form data left the browser");
+    let asked = asked.borrow();
+    let form = asked.last().expect("a request");
+    assert_eq!((form.method.as_str(), form.main_frame), ("POST", true));
+}
+
+fn only_web_addresses_load() {
+    let server = page(
+        "<a id=file href='file:///etc/hosts'>x</a><a id=data href='data:text/html,hi'>x</a>
+         <a id=mail href='mailto:a@a.test'>x</a><a id=app href='x-queen-test:1'>x</a>
+         <a id=redirect href='/redirect-file'>x</a>
+         <iframe src='data:text/html,frame'></iframe><iframe srcdoc='inline'></iframe>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    for id in ["#file", "#data", "#mail", "#app", "#redirect"] {
+        b.events.borrow_mut().clear();
+        b.click(id);
+        // WebKit itself refuses some of these before it asks us. Both are fine.
+        pump_for(Duration::from_millis(400));
+        assert_eq!(b.address(), server.url("/"), "{id}");
+        assert!(!b.saw(|e| matches!(e, Event::Committed { .. })), "{id}");
+    }
+    assert_eq!(b.engine.frames(b.page).expect("frames").len(), 1, "no frame may load");
+}
+
+fn cookies_sent(server: &Server) -> Vec<Option<String>> {
+    let requests = server.requests("/cookie");
+    requests.iter().map(|r| r.header("Cookie").map(str::to_owned)).collect()
+}
+
+fn temporary_sessions_share_nothing() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/cookie"));
+    b.script("localStorage.setItem('k', 'v')");
+    b.open(&server.url("/cookie"));
+    assert_eq!(b.find("p").text.raw(), "id=secret");
+
+    let other = b.engine.open_session(SessionKind::Temporary).expect("session");
+    let page = b.engine.open_page(other).expect("page");
+    b.open_in(page, &server.url("/cookie"));
+    assert_eq!(cookies_sent(&server), [None, Some("id=secret".into()), None]);
+    let stored = b.script_in(page, b.main_frame(page), "return localStorage.getItem('k')");
+    assert_eq!(stored.expect("script"), "null");
+
+    assert_eq!(b.engine.close_session(other), Err(EngineError::SessionInUse));
+    b.engine.close_page(page).expect("close");
+    b.engine.close_session(other).expect("close session");
+}
+
+fn named_session_returns() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let name = SessionName::new(&format!("test-{}", std::process::id())).expect("name");
+    let visit = || {
+        let kind = SessionKind::Named(name.clone());
+        let session = b.engine.open_session(kind).expect("session");
+        let page = b.engine.open_page(session).expect("page");
+        b.open_in(page, &server.url("/cookie"));
+        let busy = b.ask(|r| b.engine.delete_session_data(&name, r));
+        assert_eq!(busy, Err(EngineError::SessionInUse));
+        b.engine.close_page(page).expect("close");
+        b.engine.close_session(session).expect("close session");
+    };
+    // The app's event loop releases closed views after each event. A test has no such
+    // loop, so it needs its own pool.
+    autoreleasepool(|_| visit());
+    autoreleasepool(|_| visit());
+    assert_eq!(cookies_sent(&server), [None, Some("id=secret".into())]);
+
+    // WebKit lets go of the store a moment after the last page closes.
+    let mut last = Ok(());
+    let deleted = wait_until(|| {
+        pump_for(Duration::from_millis(200));
+        last = b.ask(|r| b.engine.delete_session_data(&name, r));
+        last.is_ok()
+    });
+    assert!(deleted, "session data must be deletable: {last:?}");
+}
+
+fn old_labels_fail() {
+    let server = page("<button>x</button><iframe src=/a></iframe>");
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    assert!(wait_until(|| b.engine.frames(b.page).expect("frames").len() == 2));
+    let button = b.find("button").element;
+    let child = b.engine.frames(b.page).expect("frames")[1];
+
+    b.script("document.querySelector('button').remove()");
+    let gone = b.ask(|r| b.engine.element_info(button, r));
+    assert_eq!(gone.map(|_| ()), Err(EngineError::StaleElement));
+
+    // The frame loads another document. The label of the first one must not reach it.
+    b.script("document.querySelector('iframe').src = '/b'");
+    b.wait_event(
+        "frame removed",
+        |e| matches!(e, Event::FrameRemoved { frame, .. } if *frame == child),
+    );
+    assert_eq!(b.script_in(b.page, child, "return 1"), Err(EngineError::StaleFrame));
+
+    let main = b.main_frame(b.page);
+    b.open(&server.url("/a"));
+    assert_ne!(b.main_frame(b.page), main);
+    assert_eq!(b.script_in(b.page, main, "return 1"), Err(EngineError::StaleFrame));
+    let gone = b.ask(|r| b.engine.element_info(button, r));
+    assert_eq!(gone.map(|_| ()), Err(EngineError::StaleFrame));
+}
+
+fn history_gives_new_id() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    let first = b.main_frame(b.page);
+    b.open(&server.url("/b"));
+    b.events.borrow_mut().clear();
+    b.engine.back(b.page).expect("back");
+    b.wait_loaded(b.page);
+    assert_ne!(first, b.main_frame(b.page));
+    assert_eq!(b.script("return document.title"), "\"A\"");
+}
+
+fn unknown_ids_are_errors() {
+    let b = Bench::new();
+    let (page, frame) = (PageId::from_raw(9999), FrameId::from_raw(9999));
+    assert_eq!(b.engine.reload(page), Err(EngineError::NoSuchPage));
+    assert_eq!(b.engine.close_page(page), Err(EngineError::NoSuchPage));
+    assert_eq!(b.script_in(page, frame, "return 1"), Err(EngineError::NoSuchPage));
+    assert_eq!(b.script_in(b.page, frame, "return 1"), Err(EngineError::StaleFrame));
+    let session = SessionId::from_raw(9999);
+    assert_eq!(b.engine.open_page(session), Err(EngineError::NoSuchSession));
+    let shot = b.ask(|r| b.engine.screenshot(page, None, LIMIT, r));
+    assert_eq!(shot.map(|_| ()), Err(EngineError::NoSuchPage));
+}
+
+fn developer_tools_only_in_debug() {
+    let b = Bench::new();
+    assert_eq!(b.engine.capabilities().developer_tools, cfg!(debug_assertions));
+}

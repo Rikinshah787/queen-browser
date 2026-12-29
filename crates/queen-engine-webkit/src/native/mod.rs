@@ -1,0 +1,22 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Safe wrappers for the few AppKit calls that need `unsafe` code.
+//!
+//! The window code in `queen-app` forbids `unsafe`. AppKit's targets, delegates
+//! and subclasses need it, so they are here. Nothing here knows about web pages.
+
+mod action;
+mod field;
+mod image;
+mod signal;
+mod timer;
+mod window;
+
+pub use action::{StandardAction, click, menu_item, on_action, standard_menu_item};
+pub use field::AddressField;
+pub use image::{image_to_png, window_to_png};
+pub use signal::on_terminate_signal;
+pub use timer::after;
+pub use window::ShellWindow;

@@ -1,0 +1,78 @@
+{
+ "test": "jetstream",
+ "label": "phase 0 baseline, battery, runs 2 and 3",
+ "mode": "headless (webkit: click-through window)",
+ "unit": "score, higher is better",
+ "suiteCommit": "06785cf861ac44855f168cbbe829278c2802e6de",
+ "hardware": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "webkit": "system WebKit, 27.3 / 22626.1.17.11.6"
+ },
+ "runs": [
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T04:03:14.573Z",
+    "power": "battery",
+    "batteryPct": 20,
+    "lowPower": false,
+    "load": [
+     5.18,
+     5.76,
+     6.78
+    ],
+    "heavy": [
+     {
+      "cpu": 87.3,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 68.1,
+      "kind": "other"
+     },
+     {
+      "cpu": 31.2,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "score": 259.12,
+   "after": {
+    "at": "2026-12-29T04:04:45.459Z",
+    "power": "battery",
+    "batteryPct": 19,
+    "lowPower": false,
+    "load": [
+     16.15,
+     9.01,
+     7.92
+    ],
+    "heavy": [
+     {
+      "cpu": 509.6,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 64.9,
+      "kind": "compiler"
+     },
+     {
+      "cpu": 36.2,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  }
+ ]
+}

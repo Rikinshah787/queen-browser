@@ -1,0 +1,117 @@
+{
+ "test": "jetstream",
+ "label": "phase 0 baseline, battery",
+ "mode": "headless (webkit: click-through window)",
+ "unit": "score, higher is better",
+ "suiteCommit": "06785cf861ac44855f168cbbe829278c2802e6de",
+ "hardware": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "brave": "159.1.101.68",
+  "webkit": "system WebKit, 27.3 / 22626.1.17.11.6"
+ },
+ "runs": [
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:40:19.950Z",
+    "power": "battery",
+    "batteryPct": 28,
+    "lowPower": false,
+    "load": [
+     2.18,
+     4.63,
+     11.21
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "score": 464.59,
+   "after": {
+    "at": "2026-12-29T03:41:07.491Z",
+    "power": "battery",
+    "batteryPct": 27,
+    "lowPower": false,
+    "load": [
+     2.6,
+     4.36,
+     10.73
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:41:10.545Z",
+    "power": "battery",
+    "batteryPct": 27,
+    "lowPower": false,
+    "load": [
+     2.6,
+     4.36,
+     10.73
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "error": "CDP closed",
+   "after": {
+    "at": "2026-12-29T03:41:44.578Z",
+    "power": "battery",
+    "batteryPct": 27,
+    "lowPower": false,
+    "load": [
+     2.79,
+     4.2,
+     10.41
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "webkit",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T03:41:47.648Z",
+    "power": "battery",
+    "batteryPct": 27,
+    "lowPower": false,
+    "load": [
+     2.65,
+     4.15,
+     10.36
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "score": 481.51,
+   "after": {
+    "at": "2026-12-29T03:42:38.885Z",
+    "power": "battery",
+    "batteryPct": 27,
+    "lowPower": false,
+    "load": [
+     3.53,
+     4.13,
+     9.99
+    ],
+    "heavy": [],
+    "quiet": false
+   },
+   "provisional": true
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+[package]
+name = "queen-app"
+description = "The browser: window, tabs and toolbar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+default-run = "queen-browser"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "queen-browser"
+path = "src/main.rs"
+
+[dependencies]
+queen-engine.workspace = true
+queen-engine-webkit.workspace = true
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+queen-testkit.workspace = true
+
+# These tests need the main thread, so they have their own `main`.
+[[test]]
+name = "browser"
+harness = false
+
+[[test]]
+name = "attacks"
+harness = false

@@ -1,0 +1,970 @@
+{
+ "test": "pageload",
+ "label": "phase 0 baseline; load times provisional, data and request counts usable",
+ "mode": "headless (webkit: click-through window)",
+ "hardware": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "brave": "159.1.101.68"
+ },
+ "runs": [
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T04:06:48.020Z",
+    "power": "battery",
+    "batteryPct": 18,
+    "lowPower": false,
+    "load": [
+     15.04,
+     12.53,
+     9.57
+    ],
+    "heavy": [
+     {
+      "cpu": 23.7,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "pages": [
+    {
+     "url": "https://www.theguardian.com/international",
+     "ok": true,
+     "status": 200,
+     "loadMs": 436.30000001192093,
+     "dclMs": 316.7000000178814,
+     "ttfbMs": 210.5,
+     "fcpMs": 684,
+     "requests": 122,
+     "blocked": 0,
+     "kB": 1741
+    },
+    {
+     "url": "https://www.independent.co.uk/",
+     "ok": false,
+     "status": 200,
+     "loadMs": 0,
+     "dclMs": 377.19999998807907,
+     "ttfbMs": 171.59999999403954,
+     "fcpMs": 564,
+     "requests": 247,
+     "blocked": 0,
+     "kB": 4341
+    },
+    {
+     "url": "https://www.cnn.com/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1324.800000011921,
+     "dclMs": 723.8000000119209,
+     "ttfbMs": 124.59999999403954,
+     "fcpMs": 1068,
+     "requests": 181,
+     "blocked": 0,
+     "kB": 19659
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Web_browser",
+     "ok": true,
+     "status": 200,
+     "loadMs": 158.69999998807907,
+     "dclMs": 123.7999999821186,
+     "ttfbMs": 53.5,
+     "fcpMs": 320,
+     "requests": 53,
+     "blocked": 0,
+     "kB": 539
+    }
+   ],
+   "after": {
+    "at": "2026-12-29T04:07:57.718Z",
+    "power": "battery",
+    "batteryPct": 17,
+    "lowPower": false,
+    "load": [
+     10.59,
+     11.76,
+     9.51
+    ],
+    "heavy": [
+     {
+      "cpu": 61.8,
+      "kind": "browser"
+     },
+     {
+      "cpu": 42.8,
+      "kind": "browser"
+     },
+     {
+      "cpu": 35.4,
+      "kind": "browser"
+     },
+     {
+      "cpu": 29.8,
+      "kind": "other"
+     },
+     {
+      "cpu": 29.5,
+      "kind": "window server"
+     },
+     {
+      "cpu": 22.6,
+      "kind": "other"
+     },
+     {
+      "cpu": 20.6,
+      "kind": "browser"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T04:08:00.797Z",
+    "power": "battery",
+    "batteryPct": 17,
+    "lowPower": false,
+    "load": [
+     10.14,
+     11.65,
+     9.48
+    ],
+    "heavy": [
+     {
+      "cpu": 49.9,
+      "kind": "other"
+     },
+     {
+      "cpu": 40.4,
+      "kind": "window server"
+     },
+     {
+      "cpu": 24,
+      "kind": "other"
+     }
+    ],
+    "quiet": false
+   },
+   "pages": [
+    {
+     "url": "https://www.theguardian.com/international",
+     "ok": true,
+     "status": 200,
+     "loadMs": 394.90000000596046,
+     "dclMs": 296.59999999403954,
+     "ttfbMs": 90.7999999821186,
+     "fcpMs": 460,
+     "requests": 121,
+     "blocked": 2,
+     "kB": 1611
+    },
+    {
+     "url": "https://www.independent.co.uk/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1230.2000000178814,
+     "dclMs": 595.5999999940395,
+     "ttfbMs": 356.59999999403954,
+     "fcpMs": 584,
+     "requests": 72,
+     "blocked": 23,
+     "kB": 1613
+    },
+    {
+     "url": "https://www.cnn.com/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1295.5999999940395,
+     "dclMs": 672.9000000059605,
+     "ttfbMs": 142.5,
+     "fcpMs": 248,
+     "requests": 189,
+     "blocked": 14,
+     "kB": 19264
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Web_browser",
+     "ok": true,
+     "status": 200,
+     "loadMs": 176.7999999821186,
+     "dclMs": 140.5,
+     "ttfbMs": 68.19999998807907,
+     "fcpMs": 324,
+     "requests": 53,
+     "blocked": 0,
+     "kB": 539
+    }
+   ],
+   "after": {
+    "at": "2026-12-29T04:08:58.147Z",
+    "power": "battery",
+    "batteryPct": 17,
+    "lowPower": false,
+    "load": [
+     8.82,
+     11.16,
+     9.44
+    ],
+    "heavy": [
+     {
+      "cpu": 61.6,
+      "kind": "browser"
+     },
+     {
+      "cpu": 51.8,
+      "kind": "browser"
+     },
+     {
+      "cpu": 51.8,
+      "kind": "browser"
+     },
+     {
+      "cpu": 51.6,
+      "kind": "browser"
+     },
+     {
+      "cpu": 30.2,
+      "kind": "window server"
+     },
+     {
+      "cpu": 22.7,
+      "kind": "browser"
+     },
+     {
+      "cpu": 20.2,
+      "kind": "browser"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T04:09:01.219Z",
+    "power": "battery",
+    "batteryPct": 17,
+    "lowPower": false,
+    "load": [
+     8.43,
+     11.04,
+     9.41
+    ],
+    "heavy": [
+     {
+      "cpu": 33.9,
+      "kind": "window server"
+     },
+     {
+      "cpu": 21.1,
+      "kind": "other"
+     }
+    ],
+    "quiet": false
+   },
+   "pages": [
+    {
+     "url": "https://www.theguardian.com/international",
+     "ok": true,
+     "status": 200,
+     "loadMs": 468.69999998807907,
+     "dclMs": 339.69999998807907,
+     "ttfbMs": 227.5,
+     "fcpMs": 400,
+     "requests": 121,
+     "blocked": 2,
+     "kB": 1611
+    },
+    {
+     "url": "https://www.independent.co.uk/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1210.8999999761581,
+     "dclMs": 474,
+     "ttfbMs": 287.09999999403954,
+     "fcpMs": 480,
+     "requests": 72,
+     "blocked": 23,
+     "kB": 1614
+    },
+    {
+     "url": "https://www.cnn.com/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1065.7000000178814,
+     "dclMs": 624.5,
+     "ttfbMs": 63,
+     "fcpMs": 156,
+     "requests": 188,
+     "blocked": 14,
+     "kB": 19268
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Web_browser",
+     "ok": true,
+     "status": 200,
+     "loadMs": 264.30000001192093,
+     "dclMs": 152.30000001192093,
+     "ttfbMs": 81.30000001192093,
+     "fcpMs": 172,
+     "requests": 53,
+     "blocked": 0,
+     "kB": 540
+    }
+   ],
+   "after": {
+    "at": "2026-12-29T04:09:58.419Z",
+    "power": "battery",
+    "batteryPct": 16,
+    "lowPower": false,
+    "load": [
+     5.36,
+     9.74,
+     9.03
+    ],
+    "heavy": [
+     {
+      "cpu": 46.4,
+      "kind": "browser"
+     },
+     {
+      "cpu": 45.4,
+      "kind": "browser"
+     },
+     {
+      "cpu": 37.8,
+      "kind": "browser"
+     },
+     {
+      "cpu": 31.1,
+      "kind": "browser"
+     },
+     {
+      "cpu": 28.1,
+      "kind": "window server"
+     },
+     {
+      "cpu": 26.7,
+      "kind": "browser"
+     },
+     {
+      "cpu": 20.6,
+      "kind": "browser"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T04:10:01.455Z",
+    "power": "battery",
+    "batteryPct": 16,
+    "lowPower": false,
+    "load": [
+     5.17,
+     9.63,
+     8.99
+    ],
+    "heavy": [
+     {
+      "cpu": 69.6,
+      "kind": "other"
+     },
+     {
+      "cpu": 26.9,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "pages": [
+    {
+     "url": "https://www.theguardian.com/international",
+     "ok": true,
+     "status": 200,
+     "loadMs": 330.09999999403954,
+     "dclMs": 188.09999999403954,
+     "ttfbMs": 59.5,
+     "fcpMs": 188,
+     "requests": 123,
+     "blocked": 0,
+     "kB": 1347
+    },
+    {
+     "url": "https://www.independent.co.uk/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 6037.600000023842,
+     "dclMs": 418.90000000596046,
+     "ttfbMs": 214.2000000178814,
+     "fcpMs": 392,
+     "requests": 255,
+     "blocked": 0,
+     "kB": 4677
+    },
+    {
+     "url": "https://www.cnn.com/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1083.300000011921,
+     "dclMs": 624,
+     "ttfbMs": 77.80000001192093,
+     "fcpMs": 312,
+     "requests": 180,
+     "blocked": 0,
+     "kB": 19719
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Web_browser",
+     "ok": true,
+     "status": 200,
+     "loadMs": 152.39999997615814,
+     "dclMs": 121.89999997615814,
+     "ttfbMs": 52.89999997615814,
+     "fcpMs": 144,
+     "requests": 53,
+     "blocked": 0,
+     "kB": 539
+    }
+   ],
+   "after": {
+    "at": "2026-12-29T04:11:03.681Z",
+    "power": "battery",
+    "batteryPct": 16,
+    "lowPower": false,
+    "load": [
+     4.53,
+     8.57,
+     8.64
+    ],
+    "heavy": [
+     {
+      "cpu": 28.1,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "chrome",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T04:11:06.723Z",
+    "power": "battery",
+    "batteryPct": 16,
+    "lowPower": false,
+    "load": [
+     4.53,
+     8.57,
+     8.64
+    ],
+    "heavy": [
+     {
+      "cpu": 75.7,
+      "kind": "browser"
+     },
+     {
+      "cpu": 31.6,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "pages": [
+    {
+     "url": "https://www.theguardian.com/international",
+     "ok": true,
+     "status": 200,
+     "loadMs": 455.7999999821186,
+     "dclMs": 319.69999998807907,
+     "ttfbMs": 194.39999997615814,
+     "fcpMs": 316,
+     "requests": 123,
+     "blocked": 0,
+     "kB": 1346
+    },
+    {
+     "url": "https://www.independent.co.uk/",
+     "ok": false,
+     "status": 200,
+     "loadMs": 0,
+     "dclMs": 521.2999999821186,
+     "ttfbMs": 310.90000000596046,
+     "fcpMs": 488,
+     "requests": 257,
+     "blocked": 0,
+     "kB": 4333
+    },
+    {
+     "url": "https://www.cnn.com/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1298.800000011921,
+     "dclMs": 746.9000000059605,
+     "ttfbMs": 84.40000000596046,
+     "fcpMs": 396,
+     "requests": 181,
+     "blocked": 0,
+     "kB": 19693
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Web_browser",
+     "ok": true,
+     "status": 200,
+     "loadMs": 215.40000000596046,
+     "dclMs": 79.60000002384186,
+     "ttfbMs": 49,
+     "fcpMs": 140,
+     "requests": 53,
+     "blocked": 0,
+     "kB": 595
+    }
+   ],
+   "after": {
+    "at": "2026-12-29T04:12:15.939Z",
+    "power": "battery",
+    "batteryPct": 15,
+    "lowPower": false,
+    "load": [
+     5.77,
+     8.03,
+     8.42
+    ],
+    "heavy": [
+     {
+      "cpu": 34.3,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  },
+  {
+   "browser": "brave",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T04:12:19.007Z",
+    "power": "battery",
+    "batteryPct": 15,
+    "lowPower": false,
+    "load": [
+     5.39,
+     7.91,
+     8.38
+    ],
+    "heavy": [
+     {
+      "cpu": 116.5,
+      "kind": "browser"
+     },
+     {
+      "cpu": 23.9,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "pages": [
+    {
+     "url": "https://www.theguardian.com/international",
+     "ok": true,
+     "status": 200,
+     "loadMs": 373.7999999821186,
+     "dclMs": 275.09999999403954,
+     "ttfbMs": 75,
+     "fcpMs": 268,
+     "requests": 121,
+     "blocked": 2,
+     "kB": 1610
+    },
+    {
+     "url": "https://www.independent.co.uk/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 999.6999999880791,
+     "dclMs": 441,
+     "ttfbMs": 260.5,
+     "fcpMs": 480,
+     "requests": 72,
+     "blocked": 23,
+     "kB": 1614
+    },
+    {
+     "url": "https://www.cnn.com/",
+     "ok": true,
+     "status": 200,
+     "loadMs": 1458.3999999761581,
+     "dclMs": 912.5999999940395,
+     "ttfbMs": 131.69999998807907,
+     "fcpMs": 256,
+     "requests": 192,
+     "blocked": 18,
+     "kB": 19268
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Web_browser",
+     "ok": true,
+     "status": 200,
+     "loadMs": 219.59999999403954,
+     "dclMs": 172.5,
+     "ttfbMs": 71.7999999821186,
+     "fcpMs": 196,
+     "requests": 53,
+     "blocked": 0,
+     "kB": 594
+    }
+   ],
+   "after": {
+    "at": "2026-12-29T04:13:16.153Z",
+    "power": "battery",
+    "batteryPct": 15,
+    "lowPower": false,
+    "load": [
+     6.94,
+     7.93,
+     8.36
+    ],
+    "heavy": [
+     {
+      "cpu": 37.9,
+      "kind": "window server"
+     }
+    ],
+    "quiet": false
+   },
+   "provisional": true
+  }
+ ],
+ "summary": {
+  "chrome": {
+   "https://www.theguardian.com/international": {
+    "ok": 3,
+    "blocked": {
+     "n": 3,
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "spreadPct": null
+    },
+    "loadMs": {
+     "n": 3,
+     "median": 436.3,
+     "min": 330.1,
+     "max": 455.8,
+     "spreadPct": 28.8
+    },
+    "fcpMs": {
+     "n": 3,
+     "median": 316,
+     "min": 188,
+     "max": 684,
+     "spreadPct": 157
+    },
+    "kB": {
+     "n": 3,
+     "median": 1347,
+     "min": 1346,
+     "max": 1741,
+     "spreadPct": 29.3
+    },
+    "requests": {
+     "n": 3,
+     "median": 123,
+     "min": 122,
+     "max": 123,
+     "spreadPct": 0.8
+    }
+   },
+   "https://www.independent.co.uk/": {
+    "ok": 1,
+    "blocked": {
+     "n": 1,
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "spreadPct": null
+    },
+    "loadMs": {
+     "n": 1,
+     "median": 6037.6,
+     "min": 6037.6,
+     "max": 6037.6,
+     "spreadPct": 0
+    },
+    "fcpMs": {
+     "n": 1,
+     "median": 392,
+     "min": 392,
+     "max": 392,
+     "spreadPct": 0
+    },
+    "kB": {
+     "n": 1,
+     "median": 4677,
+     "min": 4677,
+     "max": 4677,
+     "spreadPct": 0
+    },
+    "requests": {
+     "n": 1,
+     "median": 255,
+     "min": 255,
+     "max": 255,
+     "spreadPct": 0
+    }
+   },
+   "https://www.cnn.com/": {
+    "ok": 3,
+    "blocked": {
+     "n": 3,
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "spreadPct": null
+    },
+    "loadMs": {
+     "n": 3,
+     "median": 1298.8,
+     "min": 1083.3,
+     "max": 1324.8,
+     "spreadPct": 18.6
+    },
+    "fcpMs": {
+     "n": 3,
+     "median": 396,
+     "min": 312,
+     "max": 1068,
+     "spreadPct": 190.9
+    },
+    "kB": {
+     "n": 3,
+     "median": 19693,
+     "min": 19659,
+     "max": 19719,
+     "spreadPct": 0.3
+    },
+    "requests": {
+     "n": 3,
+     "median": 181,
+     "min": 180,
+     "max": 181,
+     "spreadPct": 0.6
+    }
+   },
+   "https://en.wikipedia.org/wiki/Web_browser": {
+    "ok": 3,
+    "blocked": {
+     "n": 3,
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "spreadPct": null
+    },
+    "loadMs": {
+     "n": 3,
+     "median": 158.7,
+     "min": 152.4,
+     "max": 215.4,
+     "spreadPct": 39.7
+    },
+    "fcpMs": {
+     "n": 3,
+     "median": 144,
+     "min": 140,
+     "max": 320,
+     "spreadPct": 125
+    },
+    "kB": {
+     "n": 3,
+     "median": 539,
+     "min": 539,
+     "max": 595,
+     "spreadPct": 10.4
+    },
+    "requests": {
+     "n": 3,
+     "median": 53,
+     "min": 53,
+     "max": 53,
+     "spreadPct": 0
+    }
+   }
+  },
+  "brave": {
+   "https://www.theguardian.com/international": {
+    "ok": 3,
+    "blocked": {
+     "n": 3,
+     "median": 2,
+     "min": 2,
+     "max": 2,
+     "spreadPct": 0
+    },
+    "loadMs": {
+     "n": 3,
+     "median": 394.9,
+     "min": 373.8,
+     "max": 468.7,
+     "spreadPct": 24
+    },
+    "fcpMs": {
+     "n": 3,
+     "median": 400,
+     "min": 268,
+     "max": 460,
+     "spreadPct": 48
+    },
+    "kB": {
+     "n": 3,
+     "median": 1611,
+     "min": 1610,
+     "max": 1611,
+     "spreadPct": 0.1
+    },
+    "requests": {
+     "n": 3,
+     "median": 121,
+     "min": 121,
+     "max": 121,
+     "spreadPct": 0
+    }
+   },
+   "https://www.independent.co.uk/": {
+    "ok": 3,
+    "blocked": {
+     "n": 3,
+     "median": 23,
+     "min": 23,
+     "max": 23,
+     "spreadPct": 0
+    },
+    "loadMs": {
+     "n": 3,
+     "median": 1210.9,
+     "min": 999.7,
+     "max": 1230.2,
+     "spreadPct": 19
+    },
+    "fcpMs": {
+     "n": 3,
+     "median": 480,
+     "min": 480,
+     "max": 584,
+     "spreadPct": 21.7
+    },
+    "kB": {
+     "n": 3,
+     "median": 1614,
+     "min": 1613,
+     "max": 1614,
+     "spreadPct": 0.1
+    },
+    "requests": {
+     "n": 3,
+     "median": 72,
+     "min": 72,
+     "max": 72,
+     "spreadPct": 0
+    }
+   },
+   "https://www.cnn.com/": {
+    "ok": 3,
+    "blocked": {
+     "n": 3,
+     "median": 14,
+     "min": 14,
+     "max": 18,
+     "spreadPct": 28.6
+    },
+    "loadMs": {
+     "n": 3,
+     "median": 1295.6,
+     "min": 1065.7,
+     "max": 1458.4,
+     "spreadPct": 30.3
+    },
+    "fcpMs": {
+     "n": 3,
+     "median": 248,
+     "min": 156,
+     "max": 256,
+     "spreadPct": 40.3
+    },
+    "kB": {
+     "n": 3,
+     "median": 19268,
+     "min": 19264,
+     "max": 19268,
+     "spreadPct": 0
+    },
+    "requests": {
+     "n": 3,
+     "median": 189,
+     "min": 188,
+     "max": 192,
+     "spreadPct": 2.1
+    }
+   },
+   "https://en.wikipedia.org/wiki/Web_browser": {
+    "ok": 3,
+    "blocked": {
+     "n": 3,
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "spreadPct": null
+    },
+    "loadMs": {
+     "n": 3,
+     "median": 219.6,
+     "min": 176.8,
+     "max": 264.3,
+     "spreadPct": 39.8
+    },
+    "fcpMs": {
+     "n": 3,
+     "median": 196,
+     "min": 172,
+     "max": 324,
+     "spreadPct": 77.6
+    },
+    "kB": {
+     "n": 3,
+     "median": 540,
+     "min": 539,
+     "max": 594,
+     "spreadPct": 10.2
+    },
+    "requests": {
+     "n": 3,
+     "median": 53,
+     "min": 53,
+     "max": 53,
+     "spreadPct": 0
+    }
+   }
+  }
+ }
+}

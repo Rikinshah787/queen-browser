@@ -1,0 +1,36 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSWindow};
+use objc2_foundation::NSDictionary;
+use queen_engine::Image;
+
+pub fn image_to_png(image: &NSImage) -> Option<Image> {
+    let data = image.TIFFRepresentation()?;
+    bitmap_to_png(&*NSBitmapImageRep::imageRepWithData(&data)?)
+}
+
+/// A picture of a window as it is drawn now, with its title bar.
+pub fn window_to_png(window: &NSWindow) -> Option<Image> {
+    let content = window.contentView()?;
+    // The view around the content draws the background and the title bar.
+    // SAFETY: The window keeps this view alive, and we are on the main thread.
+    let view = unsafe { content.superview() }.unwrap_or(content);
+    let area = view.bounds();
+    let bitmap = view.bitmapImageRepForCachingDisplayInRect(area)?;
+    view.cacheDisplayInRect_toBitmapImageRep(area, &bitmap);
+    bitmap_to_png(&bitmap)
+}
+
+fn bitmap_to_png(bitmap: &NSBitmapImageRep) -> Option<Image> {
+    // SAFETY: An empty dictionary is valid for every file type.
+    let png = unsafe {
+        bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+    }?;
+    Some(Image {
+        width: u32::try_from(bitmap.pixelsWide()).ok()?,
+        height: u32::try_from(bitmap.pixelsHigh()).ok()?,
+        png: png.to_vec(),
+    })
+}

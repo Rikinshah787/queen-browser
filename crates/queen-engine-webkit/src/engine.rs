@@ -1,0 +1,650 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The implementation of `queen_engine::Engine`.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::time::Duration;
+
+use block2::RcBlock;
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::NSView;
+use objc2_foundation::{NSError, NSString, NSURL, NSURLRequest};
+use objc2_web_kit::{
+    WKContentWorld, WKFrameInfo, WKNavigation, WKWebView, WKWebViewConfiguration,
+    WKWebsiteDataStore,
+};
+use queen_engine::*;
+
+use crate::delegate::Delegate;
+use crate::frames::Frame;
+use crate::native::after;
+use crate::page::{self, Page};
+use crate::pending::{PendingChooser, PendingDialog};
+use crate::reply::Once;
+use crate::{elements, input, script, session, snapshot};
+
+/// How long the page on screen may delay a load that the user started.
+const BEGIN_LIMIT: Duration = Duration::from_secs(2);
+
+/// Only debug builds let Safari's Web Inspector attach to a page.
+pub const DEVELOPER_TOOLS: bool = cfg!(debug_assertions);
+
+const ELEMENT_LIMIT: Duration = Duration::from_secs(5);
+
+type Policy = dyn Fn(&NavigationRequest) -> NavigationDecision;
+
+/// System WebKit behind the engine interface.
+pub struct WebKitEngine(Rc<Inner>);
+
+struct Session {
+    store: Retained<WKWebsiteDataStore>,
+    name: Option<SessionName>,
+}
+
+pub struct Inner {
+    this: Weak<Inner>,
+    mtm: MainThreadMarker,
+    world: Retained<WKContentWorld>,
+    next_id: Cell<u64>,
+    handler: RefCell<Rc<dyn Fn(Event)>>,
+    policy: RefCell<Rc<Policy>>,
+    // Dialogs and choosers come before the pages, so that they are answered first
+    // when the engine is dropped.
+    dialogs: RefCell<HashMap<DialogId, (PageId, PendingDialog)>>,
+    choosers: RefCell<HashMap<FileChooserId, (PageId, PendingChooser)>>,
+    pages: RefCell<HashMap<PageId, Rc<Page>>>,
+    sessions: RefCell<HashMap<SessionId, Session>>,
+}
+
+impl WebKitEngine {
+    pub fn new(mtm: MainThreadMarker) -> Self {
+        // SAFETY: On the main thread, with a valid name.
+        let world = unsafe { WKContentWorld::worldWithName(&NSString::from_str("queen"), mtm) };
+        Self(Rc::new_cyclic(|this| Inner {
+            this: this.clone(),
+            mtm,
+            world,
+            next_id: Cell::new(1),
+            handler: RefCell::new(Rc::new(|_| {})),
+            policy: RefCell::new(Rc::new(|_| NavigationDecision::Allow)),
+            dialogs: RefCell::default(),
+            choosers: RefCell::default(),
+            pages: RefCell::default(),
+            sessions: RefCell::default(),
+        }))
+    }
+
+    /// The native view of a page. Only the window code needs this, to put the
+    /// page on screen. The view stays owned by the engine.
+    pub fn view(&self, page: PageId) -> Result<Retained<NSView>> {
+        let page = self.0.page(page)?;
+        Ok(Retained::into_super(Retained::into_super(page.view.clone())))
+    }
+}
+
+// Called by the delegate and by the `Engine` methods below. No `RefCell` stays
+// borrowed while an event handler, a policy or WebKit runs, because each of them
+// can call back into the engine.
+impl Inner {
+    fn next(&self) -> u64 {
+        let id = self.next_id.get();
+        self.next_id.set(id + 1);
+        id
+    }
+
+    fn page(&self, id: PageId) -> Result<Rc<Page>> {
+        self.pages.borrow().get(&id).cloned().ok_or(EngineError::NoSuchPage)
+    }
+
+    pub fn emit(&self, event: Event) {
+        let handler = self.handler.borrow().clone();
+        handler(event);
+    }
+
+    /// The address rule first, then the policy of the host application.
+    pub fn allows(&self, request: NavigationRequest, download: bool) -> bool {
+        let page = request.page;
+        let mut decision = check_address(request.address.raw());
+        if decision == NavigationDecision::Allow {
+            if download {
+                let address = request.address;
+                self.download_blocked(page, address, None, request.main_frame);
+                return false;
+            }
+            let policy = self.policy.borrow().clone();
+            decision = policy(&request);
+        }
+        let NavigationDecision::Block(reason) = decision else {
+            return true;
+        };
+        self.emit(Event::NavigationBlocked {
+            page,
+            address: request.address,
+            main_frame: request.main_frame,
+            reason,
+        });
+        false
+    }
+
+    pub fn download_blocked(
+        &self,
+        id: PageId,
+        address: Untrusted<String>,
+        file_name: Option<Untrusted<String>>,
+        main_frame: bool,
+    ) {
+        let Ok(page) = self.page(id) else { return };
+        let expected = main_frame || page.view.was_just_used();
+        self.emit(Event::DownloadBlocked { page: id, address, file_name, expected });
+    }
+
+    pub fn failed(
+        &self,
+        id: PageId,
+        navigation: Option<&WKNavigation>,
+        committed: bool,
+        error: LoadError,
+    ) {
+        let Ok(page) = self.page(id) else { return };
+        let requested = page.end_request(navigation);
+        self.emit(Event::LoadFailed { page: id, committed, requested, error });
+    }
+
+    /// WebKit does not tell us when a load needed no new document. We see only that
+    /// nothing is loading any more. If the load failed, that is reported right after
+    /// this, so we look again a moment later.
+    fn look_for_quiet_end(&self, id: PageId) {
+        let ended = move |engine: &Self| {
+            let page = engine.page(id).ok()?;
+            // SAFETY: A plain getter, on the main thread.
+            let loading = unsafe { page.view.isLoading() };
+            let requested = page.requested.borrow().clone();
+            requested.filter(|requested| requested.can_stay && !loading)
+        };
+        let Some(before) = ended(self) else { return };
+        let weak = self.this.clone();
+        after(Duration::ZERO, move || {
+            let Some(engine) = weak.upgrade() else { return };
+            if ended(&engine).is_some_and(|now| now.navigation == before.navigation) {
+                if let Ok(page) = engine.page(id) {
+                    page.end_request(Some(&before.navigation));
+                }
+                engine.emit(Event::LoadedInPlace { page: id });
+            }
+        });
+    }
+
+    /// The page on screen can stop a load before it begins, or be too busy to let it
+    /// begin. WebKit reports neither. This does not depend on the network: a load
+    /// begins before anything is sent.
+    fn expect_begin(&self, id: PageId, page: &Page) {
+        let requested = page.requested.borrow().clone();
+        // Without a page on screen, nothing can be in the way.
+        let Some(requested) = requested.filter(|_| page.commits.get() > 0) else { return };
+        let weak = self.this.clone();
+        after(BEGIN_LIMIT, move || {
+            let Some(engine) = weak.upgrade() else { return };
+            let Ok(page) = engine.page(id) else { return };
+            let waiting = page
+                .requested
+                .borrow()
+                .as_ref()
+                .is_some_and(|now| now.navigation == requested.navigation && !now.begun);
+            if waiting {
+                let message = "the page on screen did not let it begin".into();
+                let error = LoadError { kind: LoadErrorKind::Cancelled, message };
+                engine.failed(id, Some(&requested.navigation), false, error);
+            }
+        });
+    }
+
+    pub fn load_started(&self, id: PageId, navigation: Option<&WKNavigation>) {
+        let Ok(page) = self.page(id) else { return };
+        if let (Some(requested), Some(navigation)) = (&mut *page.requested.borrow_mut(), navigation)
+            && std::ptr::eq(&*requested.navigation, navigation)
+        {
+            requested.begun = true;
+        }
+        page.loads.set(page.loads.get() + 1);
+        self.emit(Event::LoadStarted { page: id });
+    }
+
+    /// A new document is on screen. We do not know its address yet, and show none.
+    ///
+    /// `WKWebView.URL` must not be used for this, nor the history list. Both can
+    /// already name a newer load that has only been asked for, and then a page
+    /// would get the name of another site. Only the document itself is right.
+    pub fn committed(&self, id: PageId, navigation: Option<&WKNavigation>) {
+        let Ok(page) = self.page(id) else { return };
+        page.end_request(navigation);
+        page.commits.set(page.commits.get() + 1);
+        page.frames.borrow_mut().clear();
+        *page.address.borrow_mut() = None;
+        self.cancel_requests(id);
+        self.emit(Event::Committed { page: id });
+    }
+
+    /// The load is reported as finished only when the address is known, so that
+    /// nobody has to handle "finished, but where?". If the document gives no answer
+    /// in time, it is reported without an address.
+    pub fn finished(&self, id: PageId) {
+        let Ok(page) = self.page(id) else { return };
+        if page.address.borrow().is_some() {
+            return self.emit(Event::LoadFinished { page: id });
+        }
+        let load = page.loads.get();
+        self.ask_address(id, move |engine, page| {
+            // If another load has started, the end of that one is what matters now.
+            if page.loads.get() == load {
+                engine.emit(Event::LoadFinished { page: id });
+            }
+        });
+    }
+
+    /// Asks the document on screen for its address. The answer counts only if no
+    /// other document has replaced it by then.
+    fn ask_address(&self, id: PageId, then: impl FnOnce(&Self, &Page) + 'static) {
+        let Ok(page) = self.page(id) else { return };
+        let (weak, commit) = (self.this.clone(), page.commits.get());
+        let reply = Box::new(move |result: Result<String>| {
+            let Some(engine) = weak.upgrade() else { return };
+            let Ok(page) = engine.page(id) else { return };
+            if page.commits.get() != commit {
+                return;
+            }
+            if let Some(address) = result.ok().and_then(|text| WebAddress::parse(&text).ok()) {
+                engine.set_address(&page, id, address);
+            }
+            then(&engine, &page);
+        });
+        script::address(&page.view, &self.world, reply);
+    }
+
+    fn set_address(&self, page: &Page, id: PageId, address: WebAddress) {
+        let changed = page.address.borrow().as_ref() != Some(&address);
+        if changed {
+            *page.address.borrow_mut() = Some(address);
+            self.emit(Event::StateChanged { page: id });
+        }
+    }
+
+    pub fn crashed(&self, id: PageId) {
+        if let Ok(page) = self.page(id) {
+            page.frames.borrow_mut().clear();
+            self.cancel_requests(id);
+            self.emit(Event::PageCrashed { page: id });
+        }
+    }
+
+    /// The title, address, loading state or history changed.
+    pub fn page_changed(&self, id: PageId, address: bool) {
+        // A document can change its own address without a load. This is only a hint
+        // to ask it: the address that WebKit reports here can be one that is still
+        // loading.
+        if address && self.page(id).is_ok_and(|page| page.commits.get() > 0) {
+            self.ask_address(id, |_, _| {});
+        }
+        self.look_for_quiet_end(id);
+        self.emit(Event::StateChanged { page: id });
+    }
+
+    pub fn frame_added(
+        &self,
+        id: PageId,
+        info: Retained<WKFrameInfo>,
+        main: bool,
+        document: &str,
+        origin: Untrusted<String>,
+    ) {
+        let Ok(page) = self.page(id) else { return };
+        if main {
+            // This message can be late, and come from a document that is gone. So
+            // it carries no address: we ask the document that is on screen now.
+            self.ask_address(id, |_, _| {});
+        }
+        let frame = FrameId::from_raw(self.next());
+        let document = document.to_owned();
+        let added = page.frames.borrow_mut().add(Frame { id: frame, main, document, info });
+        if added {
+            self.emit(Event::FrameAdded { page: id, frame, origin, main });
+        }
+    }
+
+    pub fn frame_removed(&self, id: PageId, document: &str) {
+        let Ok(page) = self.page(id) else { return };
+        let removed = page.frames.borrow_mut().remove(document);
+        if let Some(frame) = removed {
+            self.emit(Event::FrameRemoved { page: id, frame });
+        }
+    }
+
+    fn add_page(&self, session: SessionId, configuration: &WKWebViewConfiguration) -> PageId {
+        let id = PageId::from_raw(self.next());
+        let delegate = Delegate::new(self.this.clone(), id, self.mtm);
+        let page = Page::new(session, configuration, &self.world, delegate, self.mtm);
+        self.pages.borrow_mut().insert(id, Rc::new(page));
+        id
+    }
+
+    /// Makes the page for a window that `opener` opens. WebKit does the load, so that
+    /// the server is told where it comes from, and forms keep their data.
+    pub fn open_window(
+        &self,
+        opener: PageId,
+        configuration: &WKWebViewConfiguration,
+        address: String,
+    ) -> Option<Retained<WKWebView>> {
+        let page = self.page(opener).ok()?;
+        // An empty address means `about:blank`, for example in `window.open()`.
+        let address = if address.is_empty() { "about:blank".to_owned() } else { address };
+        // `allows` was asked already, but this must hold also if WebKit skips that.
+        if check_address(&address) != NavigationDecision::Allow || !page.may_open_window() {
+            return None;
+        }
+        let opened = self.add_page(page.session, configuration);
+        self.emit(Event::WindowOpened { page: opener, opened, address: Untrusted::new(address) });
+        // The handler may have closed it already.
+        let view = self.page(opened).ok()?.view.clone();
+        Some(Retained::into_super(view))
+    }
+
+    pub fn open_dialog(
+        &self,
+        page: PageId,
+        pending: PendingDialog,
+        kind: DialogKind,
+        message: Untrusted<String>,
+        origin: Untrusted<String>,
+    ) {
+        let dialog = DialogId::from_raw(self.next());
+        self.dialogs.borrow_mut().insert(dialog, (page, pending));
+        self.emit(Event::DialogOpened { page, dialog, kind, message, origin });
+    }
+
+    pub fn open_chooser(
+        &self,
+        page: PageId,
+        pending: PendingChooser,
+        multiple: bool,
+        directories: bool,
+    ) {
+        let chooser = FileChooserId::from_raw(self.next());
+        self.choosers.borrow_mut().insert(chooser, (page, pending));
+        self.emit(Event::FileChooserOpened { page, chooser, multiple, directories });
+    }
+
+    /// Dropping a pending dialog or chooser answers it with "cancel".
+    fn cancel_requests(&self, id: PageId) {
+        let dialogs: Vec<_> = self.dialogs.borrow_mut().extract_if(|_, v| v.0 == id).collect();
+        let choosers: Vec<_> = self.choosers.borrow_mut().extract_if(|_, v| v.0 == id).collect();
+        drop((dialogs, choosers));
+    }
+
+    fn script_in(
+        &self,
+        id: PageId,
+        frame: FrameId,
+        body: &str,
+        limit: Duration,
+        reply: Reply<String>,
+    ) {
+        let page = match self.page(id) {
+            Ok(page) => page,
+            Err(error) => return Once::new(reply).send_later(Err(error)),
+        };
+        let target = page.frames.borrow().get(frame).map(|f| (f.info.clone(), f.document.clone()));
+        let Some((info, document)) = target else {
+            return Once::new(reply).send_later(Err(EngineError::StaleFrame));
+        };
+        let target = script::Target {
+            view: &page.view,
+            world: &self.world,
+            frame: &info,
+            document: &document,
+        };
+        script::run(target, body, limit, reply);
+    }
+}
+
+impl Engine for WebKitEngine {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            isolated_scripts: true,
+            cross_site_frames: true,
+            screenshots: true,
+            trusted_input: true,
+            background_input: false,
+            downloads: false,
+            page_change_events: false,
+            request_control: RequestControl::Navigations,
+            developer_tools: DEVELOPER_TOOLS,
+        }
+    }
+
+    fn set_event_handler(&self, handler: Box<dyn Fn(Event)>) {
+        *self.0.handler.borrow_mut() = Rc::from(handler);
+    }
+
+    fn set_navigation_policy(&self, policy: Box<Policy>) {
+        *self.0.policy.borrow_mut() = Rc::from(policy);
+    }
+
+    fn open_session(&self, kind: SessionKind) -> Result<SessionId> {
+        let id = SessionId::from_raw(self.0.next());
+        let store = session::open_store(&kind, self.0.mtm);
+        let name = match kind {
+            SessionKind::Temporary => None,
+            SessionKind::Named(name) => Some(name),
+        };
+        self.0.sessions.borrow_mut().insert(id, Session { store, name });
+        Ok(id)
+    }
+
+    fn close_session(&self, session: SessionId) -> Result<()> {
+        if self.0.pages.borrow().values().any(|p| p.session == session) {
+            return Err(EngineError::SessionInUse);
+        }
+        let closed = self.0.sessions.borrow_mut().remove(&session);
+        closed.map(drop).ok_or(EngineError::NoSuchSession)
+    }
+
+    fn delete_session_data(&self, name: &SessionName, reply: Reply<()>) {
+        let once = Once::new(reply);
+        let open = self.0.sessions.borrow().values().any(|s| s.name.as_ref() == Some(name));
+        if open {
+            return once.send_later(Err(EngineError::SessionInUse));
+        }
+        let done = RcBlock::new(move |error: *mut NSError| {
+            // SAFETY: WebKit passes null or a valid error that lives during this call.
+            once.send_later(match unsafe { error.as_ref() } {
+                None => Ok(()),
+                Some(error) => Err(EngineError::Engine(error.localizedDescription().to_string())),
+            });
+        });
+        // SAFETY: On the main thread, with a valid identifier. WebKit copies the block.
+        unsafe {
+            WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(
+                &session::store_id(name),
+                &done,
+                self.0.mtm,
+            );
+        }
+    }
+
+    fn open_page(&self, session: SessionId) -> Result<PageId> {
+        let store = self.0.sessions.borrow().get(&session).map(|s| s.store.clone());
+        let store = store.ok_or(EngineError::NoSuchSession)?;
+        Ok(self.0.add_page(session, &page::configuration(&store, self.0.mtm)))
+    }
+
+    fn close_page(&self, page: PageId) -> Result<()> {
+        self.0.cancel_requests(page);
+        let closed = self.0.pages.borrow_mut().remove(&page);
+        closed.map(drop).ok_or(EngineError::NoSuchPage)
+    }
+
+    fn page_state(&self, page: PageId) -> Result<PageState> {
+        let page = self.0.page(page)?;
+        // SAFETY: Plain getters, on the main thread.
+        let (title, loading, can_go_back, can_go_forward) = unsafe {
+            (
+                page.view.title().map(|t| t.to_string()).unwrap_or_default(),
+                page.view.isLoading(),
+                page.view.canGoBack(),
+                page.view.canGoForward(),
+            )
+        };
+        Ok(PageState {
+            session: page.session,
+            address: page.address.borrow().clone(),
+            title: Untrusted::new(title),
+            loading,
+            can_go_back,
+            can_go_forward,
+            main_frame: page.frames.borrow().main(),
+        })
+    }
+
+    fn navigate(&self, id: PageId, address: &WebAddress) -> Result<()> {
+        let page = self.0.page(id)?;
+        let url = NSURL::URLWithString(&NSString::from_str(address.as_str()))
+            .ok_or_else(|| EngineError::InvalidArgument("address".into()))?;
+        let request = NSURLRequest::requestWithURL(&url);
+        // SAFETY: On the main thread, with a valid request.
+        let started = unsafe { page.view.loadRequest(&request) };
+        // Only the part after `#` may be different.
+        let can_stay = address.has_fragment()
+            && page.address.borrow().as_ref().is_some_and(|now| now.same_document(address));
+        page.request(started, can_stay);
+        self.0.expect_begin(id, &page);
+        Ok(())
+    }
+
+    fn back(&self, page: PageId) -> Result<()> {
+        let page = self.0.page(page)?;
+        // SAFETY: On the main thread.
+        let started = unsafe { page.view.goBack() }.ok_or(EngineError::NoHistory)?;
+        page.request(Some(started), true);
+        Ok(())
+    }
+
+    fn forward(&self, page: PageId) -> Result<()> {
+        let page = self.0.page(page)?;
+        // SAFETY: On the main thread.
+        let started = unsafe { page.view.goForward() }.ok_or(EngineError::NoHistory)?;
+        page.request(Some(started), true);
+        Ok(())
+    }
+
+    fn reload(&self, page: PageId) -> Result<()> {
+        let page = self.0.page(page)?;
+        // SAFETY: On the main thread.
+        let started = unsafe { page.view.reload() };
+        page.request(started, false);
+        Ok(())
+    }
+
+    fn stop(&self, page: PageId) -> Result<()> {
+        let page = self.0.page(page)?;
+        // SAFETY: On the main thread.
+        unsafe { page.view.stopLoading() };
+        Ok(())
+    }
+
+    fn frames(&self, page: PageId) -> Result<Vec<FrameId>> {
+        Ok(self.0.page(page)?.frames.borrow().ids())
+    }
+
+    fn run_script(
+        &self,
+        page: PageId,
+        frame: FrameId,
+        body: &str,
+        limit: Duration,
+        reply: Reply<Untrusted<String>>,
+    ) {
+        let reply = Box::new(move |result: Result<String>| reply(result.map(Untrusted::new)));
+        self.0.script_in(page, frame, body, limit, reply);
+    }
+
+    fn find_elements(
+        &self,
+        page: PageId,
+        frame: FrameId,
+        selector: &str,
+        max: u32,
+        reply: Reply<Vec<ElementInfo>>,
+    ) {
+        let body = elements::find_script(selector, max);
+        let parse = Box::new(move |result: Result<String>| {
+            reply(result.and_then(|json| elements::parse_found(page, frame, &json)));
+        });
+        self.0.script_in(page, frame, &body, ELEMENT_LIMIT, parse);
+    }
+
+    fn element_info(&self, element: ElementRef, reply: Reply<ElementInfo>) {
+        let ElementRef { page, frame, number } = element;
+        let parse = Box::new(move |result: Result<String>| {
+            reply(
+                result
+                    .and_then(|json| elements::parse_one(page, frame, &json))
+                    .and_then(|found| found.ok_or(EngineError::StaleElement)),
+            );
+        });
+        let body = format!("return __queen.info({number});");
+        self.0.script_in(page, frame, &body, ELEMENT_LIMIT, parse);
+    }
+
+    fn element_at(&self, page: PageId, at: Point, reply: Reply<Option<ElementInfo>>) {
+        let main = self.0.page(page).map(|p| p.frames.borrow().main());
+        let frame = match main {
+            Ok(Some(frame)) if at.x.is_finite() && at.y.is_finite() => frame,
+            Ok(Some(_)) => {
+                let error = EngineError::InvalidArgument("point".into());
+                return Once::new(reply).send_later(Err(error));
+            }
+            Ok(None) => return Once::new(reply).send_later(Err(EngineError::StaleFrame)),
+            Err(error) => return Once::new(reply).send_later(Err(error)),
+        };
+        let parse = Box::new(move |result: Result<String>| {
+            reply(result.and_then(|json| elements::parse_one(page, frame, &json)));
+        });
+        let body = format!("return __queen.at({}, {});", at.x, at.y);
+        self.0.script_in(page, frame, &body, ELEMENT_LIMIT, parse);
+    }
+
+    fn screenshot(&self, page: PageId, area: Option<Rect>, limit: Duration, reply: Reply<Image>) {
+        match self.0.page(page) {
+            Ok(page) => snapshot::take(&page.view, area, limit, reply, self.0.mtm),
+            Err(error) => Once::new(reply).send_later(Err(error)),
+        }
+    }
+
+    fn send_input(&self, page: PageId, event: InputEvent) -> Result<()> {
+        input::send(&self.0.page(page)?.view, &event)
+    }
+
+    fn answer_dialog(&self, dialog: DialogId, answer: DialogAnswer) -> Result<()> {
+        let pending = self.0.dialogs.borrow_mut().remove(&dialog);
+        let (_, pending) = pending.ok_or(EngineError::AlreadyAnswered)?;
+        pending.answer(answer);
+        Ok(())
+    }
+
+    fn answer_file_chooser(&self, chooser: FileChooserId, files: &[PathBuf]) -> Result<()> {
+        let pending = self.0.choosers.borrow_mut().remove(&chooser);
+        let (_, pending) = pending.ok_or(EngineError::AlreadyAnswered)?;
+        pending.answer(files);
+        Ok(())
+    }
+
+    fn download(&self, _page: PageId, _address: &WebAddress, _to: PathBuf, reply: Reply<()>) {
+        Once::new(reply).send_later(Err(EngineError::Unsupported(Feature::Downloads)));
+    }
+}

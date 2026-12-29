@@ -1,0 +1,101 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Starts the browser.
+
+#![forbid(unsafe_code)]
+
+use std::process::ExitCode;
+use std::rc::Rc;
+use std::time::Duration;
+
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use queen_app::brand;
+use queen_app::cli::{self, Options, Parsed};
+use queen_app::profile::Profile;
+use queen_app::settings::{self, Settings};
+use queen_app::shell::Shell;
+use queen_app::window::{BrowserWindow, Commands, install_menu, quit};
+use queen_engine::Engine;
+use queen_engine_webkit::WebKitEngine;
+use queen_engine_webkit::native::{after, on_terminate_signal};
+
+fn main() -> ExitCode {
+    let options = match cli::parse(std::env::args().skip(1)) {
+        Ok(Parsed::Run(options)) => options,
+        Ok(Parsed::Help) => {
+            print!("{}", cli::HELP);
+            return ExitCode::SUCCESS;
+        }
+        Ok(Parsed::Version) => {
+            println!("{} {}", brand::DISPLAY_NAME, env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Err(problem) => {
+            eprintln!("{problem}\nUse --help to see the options.");
+            return ExitCode::from(2);
+        }
+    };
+    match run(options) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            eprintln!("The browser could not start: {problem}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(options: Options) -> Result<(), String> {
+    let mtm = MainThreadMarker::new().ok_or("not on the main thread")?;
+    // Before anything starts a thread, so that every thread leaves the signal to us.
+    on_terminate_signal(move || quit(mtm)).map_err(|e| e.to_string())?;
+
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+
+    let folder = settings::folder(&brand::bundle_id());
+    let (settings, mut notes) = match &folder {
+        Some(folder) => Settings::load(&folder.join("settings.conf")),
+        None => Default::default(),
+    };
+    let profile = match &folder {
+        Some(folder) if !options.temporary_session => Profile::normal(folder),
+        _ => Profile::temporary(None),
+    };
+    notes.extend(profile.note.clone());
+
+    let engine = Rc::new(WebKitEngine::new(mtm));
+    let session = engine.open_session(profile.kind.clone()).map_err(|e| e.to_string())?;
+    let commands = Commands::default();
+    install_menu(&commands, mtm);
+    // Closing the only window ends the program.
+    let window = BrowserWindow::new(
+        engine.clone(),
+        commands.clone(),
+        options.window_size,
+        move || quit(mtm),
+        mtm,
+    );
+    let shell = Shell::new(engine, window.clone(), session, settings);
+    commands.connect(&shell);
+
+    window.open();
+    shell.start(&options.addresses, (!notes.is_empty()).then(|| notes.join(" ")));
+    app.activate();
+    if options.report_ready {
+        after(Duration::ZERO, move || report_ready(window));
+    }
+    app.run();
+    Ok(())
+}
+
+/// One line on standard output for the benchmark harness. It holds no addresses.
+fn report_ready(window: Rc<BrowserWindow>) {
+    if window.is_ready() {
+        println!("{{\"event\":\"window-ready\"}}");
+    } else {
+        after(Duration::from_millis(5), move || report_ready(window));
+    }
+}

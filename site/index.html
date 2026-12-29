@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+     The receipt on this page is a promise: no scripts, no cookies, and nothing
+     loaded from anywhere else. Keep it true, or change the receipt. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Queen Browser: a private browser for Mac that has to prove it</title>
+<meta name="description" content="An open-source web browser for Mac, written in Rust. No Chromium. Built to prove its privacy, not just promise it.">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="Queen Browser">
+<meta property="og:description" content="A private browser for Mac that has to prove it. Open source, in Rust, no Chromium.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rikinshah787.github.io/queen-browser/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23c8232c' d='M3 9l7 6 6-10 6 10 7-6-3 17H6z'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: #e8ecef; --ink: #14181f; --soft: #4a525e; --line: #c3cad2;
+    --red: #b81d27; --on-red: #fff; --paper: #fff; --paper-ink: #1b1f26; --code: #dbe1e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #14181f; --ink: #edf0f3; --soft: #a9b2be; --line: #343c48;
+      --red: #ff6b70; --on-red: #1b0708; --paper: #f4f5f3; --paper-ink: #1b1f26; --code: #1e242e;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--ground); color: var(--ink);
+    font: 1.0625rem/1.6 system-ui, -apple-system, sans-serif;
+  }
+  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
+  h1, h2 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(2.5rem, 6vw, 4.25rem); line-height: 1.04; letter-spacing: -.02em; }
+  h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); line-height: 1.2; margin-bottom: 1.25rem; }
+  h3 { font-size: 1.0625rem; margin: 0 0 .25rem; }
+  p { margin: 0 0 1rem; max-width: 38rem; text-wrap: pretty; }
+  a { color: inherit; text-underline-offset: .2em; }
+  a:focus-visible, pre:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  header.wrap { padding-block: 1.25rem; }
+  .name { display: flex; align-items: center; gap: .6rem; font-weight: 650; text-decoration: none; }
+  .name svg { width: 1.6rem; fill: var(--red); }
+
+  .hero { display: grid; gap: 3rem; align-items: center; padding-block: 3rem 5rem; }
+  .hero .lead { font-size: 1.2rem; color: var(--soft); margin: 1.5rem 0 2rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; }
+  .button {
+    background: var(--red); color: var(--on-red); font-weight: 650; text-decoration: none;
+    padding: .85rem 1.5rem; border-radius: .4rem;
+  }
+  .button:hover { filter: brightness(1.1); }
+  .warning { font-size: .95rem; color: var(--soft); margin: 1.5rem 0 0; }
+
+  figure { margin: 0 auto; width: 100%; max-width: 22rem; }
+  .receipt {
+    background: var(--paper); color: var(--paper-ink); padding: 1.75rem 1.5rem 2.5rem;
+    font: .875rem/1.7 ui-monospace, "SF Mono", Menlo, monospace;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), 95% 100%, 90% calc(100% - 10px), 85% 100%, 80% calc(100% - 10px), 75% 100%, 70% calc(100% - 10px), 65% 100%, 60% calc(100% - 10px), 55% 100%, 50% calc(100% - 10px), 45% 100%, 40% calc(100% - 10px), 35% 100%, 30% calc(100% - 10px), 25% 100%, 20% calc(100% - 10px), 15% 100%, 10% calc(100% - 10px), 5% 100%, 0 calc(100% - 10px));
+  }
+  .receipt p { text-align: center; margin: 0 0 1rem; }
+  .receipt dl { margin: 0; border-block: 1px dashed #8a9099; padding-block: .75rem; }
+  .receipt dl div { display: flex; justify-content: space-between; gap: 1rem; }
+  .receipt dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .receipt .total { font-weight: 700; font-size: 1rem; margin-top: .75rem; display: flex; justify-content: space-between; }
+  figcaption { font-size: .95rem; color: var(--soft); margin-top: 1.25rem; }
+
+  section { border-top: 1px solid var(--line); padding-block: 3.5rem; }
+  .two { display: grid; gap: 2.5rem; }
+  ul { margin: 0; padding-left: 1.2rem; }
+  li { margin-bottom: .4rem; }
+  pre { background: var(--code); padding: 1.25rem; border-radius: .4rem; overflow-x: auto; font: .925rem/1.7 ui-monospace, "SF Mono", Menlo, monospace; margin: 0 0 1rem; }
+  code { font: inherit; }
+  .answers { display: grid; gap: 1.75rem 2.5rem; }
+  .answers p { margin: 0; color: var(--soft); }
+  footer { color: var(--soft); font-size: .95rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+  footer.wrap { padding-block: 1rem 3rem; }
+
+  @media (min-width: 52rem) {
+    .hero { grid-template-columns: 1.5fr 1fr; }
+    .two, .answers { grid-template-columns: 1fr 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <a class="name" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 9l7 6 6-10 6 10 7-6-3 17H6z"/></svg>Queen Browser</a>
+  <a href="https://github.com/Rikinshah787/queen-browser">GitHub</a>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <h1>A private browser for Mac that has to prove it.</h1>
+      <p class="lead">Other browsers ask for your trust. We are building one that shows you every place your data went, so you can check. Open source, written in Rust, with no Chromium.</p>
+      <div class="actions">
+        <a class="button" href="#build">Build it on your Mac</a>
+        <a href="https://github.com/Rikinshah787/queen-browser">Read the code</a>
+      </div>
+      <p class="warning"><strong>Early version for developers.</strong> Please don’t log in or type anything private in it yet.</p>
+    </div>
+    <figure>
+      <div class="receipt">
+        <p><strong>PRIVACY RECEIPT</strong><br>for this web page</p>
+        <dl>
+          <div><dt>GitHub (hosts it)</dt><dd>1</dd></div>
+          <div><dt>Other companies</dt><dd>0</dd></div>
+          <div><dt>Cookies</dt><dd>0</dd></div>
+          <div><dt>Scripts</dt><dd>0</dd></div>
+        </dl>
+        <div class="total"><span>PLACES CONTACTED</span><span>1</span></div>
+      </div>
+      <figcaption>Don’t trust it, check it: open your browser’s network inspector and reload. We want Queen Browser to do this for every site. That part is not built yet.</figcaption>
+    </figure>
+  </div>
+
+  <section id="build">
+    <h2>Build it on your Mac</h2>
+    <p>You need macOS 27 or later, the Xcode Command Line Tools and <a href="https://rustup.rs">Rust</a> 1.100 or later.</p>
+    <pre tabindex="0"><code>git clone https://github.com/Rikinshah787/queen-browser.git
+cd queen-browser
+scripts/bundle.sh
+open "target/bundle/Queen Browser.app"</code></pre>
+    <p>Found a problem? <a href="https://github.com/Rikinshah787/queen-browser/issues/new">Tell us what broke</a>. That is the best help you can give right now.</p>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Works today</h2>
+      <ul>
+        <li>Tabs, address bar and the usual Mac shortcuts</li>
+        <li>Page dialogs that cannot lock the browser</li>
+        <li>Temporary sessions, gone when you quit</li>
+        <li>An app of about 1 MB, because it uses the WebKit in macOS</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Not built yet</h2>
+      <ul>
+        <li>The privacy receipt</li>
+        <li>Tracker blocking</li>
+        <li>An AI agent that asks before it acts</li>
+        <li>Downloads, history and bookmarks</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>Questions</h2>
+    <div class="answers">
+      <div><h3>Is it headless?</h3><p>No. It is a normal Mac app with a window. A separate headless tool for automation is planned after the first release.</p></div>
+      <div><h3>Is it faster than Chrome?</h3><p>We have not tested our own build yet. When we do, we will publish the script, the raw data and the tests that we lose.</p></div>
+      <div><h3>Why no Chromium?</h3><p>Most browsers already use it. Queen Browser uses the WebKit that Apple keeps up to date in macOS.</p></div>
+      <div><h3>Can I use the code?</h3><p>Yes, under the MPL-2.0 license. If you share a changed version of our files, share those changes too.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>Queen Browser is open source under MPL-2.0.</span>
+  <a href="https://github.com/Rikinshah787/queen-browser/blob/main/SECURITY.md">Report a security problem</a>
+</footer>
+</body>
+</html>
