@@ -24,3 +24,6 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt && rustup default 1.100.0
       - run: cargo install cargo-deny --locked
       - run: ./check --quick
+        env:
+          # WebKit gives a page no full screen on these virtual Macs. On a real one these tests run.
+          QUEEN_SKIP_TESTS: sign_and_escape ends_for_the_user crash_ends_full_screen

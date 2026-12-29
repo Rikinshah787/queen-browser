@@ -154,7 +154,7 @@ fn site(request: &Request) -> Response {
         // Shows something, tells nobody what it is, and is busy for a while.
         "/busy-start" => Response::html(
             "<title>busy</title><body style='background:red'><h1>Your bank</h1><script>
-               const end = Date.now() + 2500; while (Date.now() < end) {}</script>",
+               const end = Date.now() + 4000; while (Date.now() < end) {}</script>",
         ),
         // Says that it is another site, with a title that is as long as it can be.
         "/liar" => Response::html(format!(

@@ -127,7 +127,7 @@ pub fn a_page_cannot_use_the_users_load() {
         "<iframe id=f></iframe><script>
            f.contentDocument.body.innerHTML = '<a href=/file.zip download target=_top></a>';
            setInterval(() => f.contentDocument.querySelector('a').click(), 50)</script>",
-        "<script>setInterval(() => location = '/attachment', 50)</script>",
+        "<script>onload = () => setInterval(() => location = '/attachment', 50)</script>",
     ] {
         let (server, f) = (page(html), Folder::new());
         f.bench.open(&server.url("/"));
