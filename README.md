@@ -51,11 +51,11 @@ The app has only 3 MB, because the engine is already a part of macOS.
 
 | | Queen | System WebKit | Brave | Chrome | |
 |---|---|---|---|---|---|
-| Start and show a page, ms, lower is better | **264** | 237 | 388 | 412 | Beats Chrome. Tie with System WebKit and Brave |
+| Start and show a page, ms, lower is better | **255** | 230 | 373 | 343 | Beats Chrome. Tie with System WebKit and Brave |
 | Memory with one page, MiB, lower is better | **98** | 85.5 | 186 | 279 | Beats Brave and Chrome. Loses to System WebKit |
 | Memory with ten tabs, MiB, lower is better | **841** | 819 | 622 | 840 | Tie with Chrome. Loses to System WebKit and Brave |
-| Read 1 page without a window, ms, lower is better | **216** | – | 332 | 325 | Beats Brave and Chrome |
-| Read 100 pages without a window, ms, lower is better | **686** | – | 999 | 888 | Beats Brave and Chrome |
+| Read 1 page without a window, ms, lower is better | **192** | – | 340 | 319 | Beats Brave and Chrome |
+| Read 100 pages without a window, ms, lower is better | **666** | – | 1,005 | 900 | Beats Brave and Chrome |
 | Speedometer 3.1, web apps, points, higher is better | **55.8** | 56.2 | 59.7 | 63.1 | Tie with System WebKit. Loses to Brave and Chrome |
 | JetStream 3.0, heavy scripts, points, higher is better | **487** | 482 | 469 | 469 | Beats Brave and Chrome. Tie with System WebKit |
 

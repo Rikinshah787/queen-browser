@@ -23,10 +23,13 @@ const html = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(
 const number = (value) => (value >= 1000 ? Math.round(value).toLocaleString('en-US') : value >= 100 ? Math.round(value) : +value.toFixed(1));
 
 let where;
+const versions = { queen: new Set(), chrome: new Set(), brave: new Set() };
 const drawn = files.flatMap((file) => {
   const data = JSON.parse(readFileSync(file));
   if (!data.status.startsWith('FINAL') && !trial) throw new Error(`${file} is not final`);
   where = `${data.hardware.cpu}, ${data.hardware.ramGiB} GB, macOS ${data.hardware.macos}`;
+  const browsers = Array.isArray(data.browsers) ? data.browsers.map((b) => [b.name, b.version]) : Object.entries(data.browsers);
+  for (const [name, version] of browsers) versions[name]?.add(name === 'queen' ? version : version.split('.')[0]);
   return Object.entries(panels[data.test]).map(([metric, [title, unit, better]]) => {
     const of = (name) => (data.test === 'headless' ? data.result[metric][name] : data.summary[name]?.[metric]);
     const rows = Object.keys(names).filter(of).map((name) => ({ name, ...of(name) }));
@@ -57,7 +60,7 @@ const runs = Math.min(...drawn.flatMap(({ rows }) => rows.map((row) => row.n)));
 // Three panels in a row, and the last place is for the note.
 const [width, height] = [1600, 240 + 420 * Math.ceil((drawn.length + 1) / 3)];
 const note = `<section class="note"><h2>How we measured</h2><p>Middle value of at least ${runs} valid runs, in random order. The thin line goes from the lowest to the highest run. A gap that is not larger than this spread is a tie.</p>
-  <p>${html(where)}. Measured by us, not yet repeated by anyone else.</p><p>Script and raw data:<br>github.com/Rikinshah787/queen-browser</p></section>`;
+  <p>${html(where)}. ${Object.entries(versions).map(([name, all]) => html(`${names[name]} ${[...all].sort().join(' and ')}`)).join(', ')}. Measured by us, not yet repeated by anyone else.</p><p>Script and raw data:<br>github.com/Rikinshah787/queen-browser</p></section>`;
 const page = `<!doctype html><meta charset="utf-8"><title>Results</title><style>
   * { box-sizing: border-box; margin: 0 }
   body { width: ${width}px; height: ${height}px; padding: 64px 72px; background: #f4f5f3; color: #14181f; font: 24px/1.35 system-ui; display: flex; flex-direction: column }
