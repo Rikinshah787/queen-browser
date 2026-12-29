@@ -9,6 +9,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -18,12 +19,15 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSSize, NSString};
 use queen_engine::{DialogAnswer, DialogId, DialogKind};
-use queen_engine_webkit::native::{click, on_action};
+use queen_engine_webkit::native::{after, click, on_action};
 
 use super::{Commands, layout};
 use crate::shell::Command;
 use crate::tabs::Dialog;
 
+/// The buttons of a new question wait this long, so that the second half of a
+/// double-click cannot answer it.
+const BUTTON_DELAY: Duration = Duration::from_millis(500);
 const WIDTH: f64 = 420.0;
 const MARGIN: f64 = 16.0;
 
@@ -34,6 +38,8 @@ pub struct DialogPanel {
     input: Retained<NSTextField>,
     accept: Retained<NSButton>,
     cancel: Retained<NSButton>,
+    /// No more questions from this site.
+    stop: Retained<NSButton>,
     /// The question on screen. What the user types belongs to it and to no other.
     shown: Rc<Cell<Option<DialogId>>>,
 }
@@ -58,6 +64,8 @@ impl DialogPanel {
         accept.setTitle(&NSString::from_str("OK"));
         let cancel = NSButton::new(mtm);
         cancel.setTitle(&NSString::from_str("Cancel"));
+        let stop = NSButton::new(mtm);
+        stop.setTitle(&NSString::from_str("Stop these questions"));
 
         // The buttons outlive nothing: the panel owns the field and both buttons.
         let shown: Rc<Cell<Option<DialogId>>> = Rc::default();
@@ -78,12 +86,19 @@ impl DialogPanel {
             }
         });
 
+        let (send, current) = (commands.clone(), shown.clone());
+        on_action(&stop, move || {
+            if let Some(dialog) = current.get() {
+                send.send(Command::StopDialogs(dialog));
+            }
+        });
+
         let space = NSView::new(mtm);
         space.setContentHuggingPriority_forOrientation(
             1.0,
             NSLayoutConstraintOrientation::Horizontal,
         );
-        let buttons = layout::row(&[&space, &cancel, &accept], 8.0, mtm);
+        let buttons = layout::row(&[&stop, &space, &cancel, &accept], 8.0, mtm);
         let rows = layout::rows(&[&heading, &text, &input, &buttons], mtm);
         rows.setSpacing(10.0);
 
@@ -97,7 +112,7 @@ impl DialogPanel {
         layout::fill(&rows, &frame, MARGIN, 14.0);
         frame.setHidden(true);
         layout::width(&frame, WIDTH);
-        Self { frame, heading, text, input, accept, cancel, shown }
+        Self { frame, heading, text, input, accept, cancel, stop, shown }
     }
 
     /// Places the panel at the top middle of the page area.
@@ -127,6 +142,8 @@ impl DialogPanel {
         self.input.abortEditing();
         self.input.setStringValue(&NSString::new());
         let Some(dialog) = dialog else { return };
+        self.delay_buttons(dialog.id);
+        self.stop.setHidden(!dialog.may_stop);
         self.heading.setStringValue(&NSString::from_str(&format!("{} says", dialog.site)));
         self.text.setStringValue(&NSString::from_str(&dialog.text));
         self.cancel.setHidden(dialog.kind == DialogKind::Alert);
@@ -137,6 +154,17 @@ impl DialogPanel {
             }
             DialogKind::Alert | DialogKind::Confirm => self.input.setHidden(true),
         }
+    }
+
+    fn delay_buttons(&self, id: DialogId) {
+        let buttons = [self.accept.clone(), self.cancel.clone(), self.stop.clone()];
+        buttons.iter().for_each(|button| button.setEnabled(false));
+        let shown = self.shown.clone();
+        after(BUTTON_DELAY, move || {
+            if shown.get() == Some(id) {
+                buttons.iter().for_each(|button| button.setEnabled(true));
+            }
+        });
     }
 
     /// Heading and text, if a dialog is open.
@@ -154,13 +182,27 @@ impl DialogPanel {
         &self.heading
     }
 
-    pub fn buttons(&self) -> [&NSView; 2] {
-        [&self.accept, &self.cancel]
+    pub fn buttons(&self) -> [&NSView; 3] {
+        [&self.accept, &self.cancel, &self.stop]
     }
 
     /// The field of a prompt.
     pub fn input(&self) -> &NSTextField {
         &self.input
+    }
+
+    /// The buttons work. They do not in the first moment of a question.
+    pub fn is_ready(&self) -> bool {
+        !self.frame.isHidden() && self.accept.isEnabled()
+    }
+
+    /// False if the button is not there.
+    pub fn click_stop(&self) -> bool {
+        let there = self.is_ready() && !self.stop.isHidden();
+        if there {
+            click(&self.stop);
+        }
+        there
     }
 
     pub fn click_ok(&self) {

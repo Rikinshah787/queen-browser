@@ -312,7 +312,7 @@ fn dialogs_do_not_lock_the_browser() {
     let (heading, text) = wait_for("dialog", || b.window.dialog().texts());
     assert_eq!((heading, text.as_str()), (format!("{} says", server.host()), "Your bank says hi"));
     // The page asks again and again, but the rest of the browser works.
-    b.window.dialog().click_cancel();
+    b.answer(false);
     wait_for("second dialog", || b.window.dialog().texts());
     assert!(b.press("t"));
     assert_eq!(b.window.dialog().texts(), None, "a dialog belongs to its tab");
@@ -320,6 +320,6 @@ fn dialogs_do_not_lock_the_browser() {
     b.wait_titles(&["alert", "A"]);
     b.window.click_tab(0);
     wait_for("dialog again", || b.window.dialog().texts());
-    b.window.dialog().click_ok();
+    b.answer(true);
     b.wait_titles(&["yes", "A"]);
 }

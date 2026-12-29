@@ -115,6 +115,14 @@ impl Browser {
         assert!(ok, "the label stayed empty");
     }
 
+    /// Answers the question on screen when its buttons work.
+    #[track_caller]
+    pub fn answer(&self, ok: bool) {
+        let dialog = self.window.dialog();
+        assert!(wait_until(|| dialog.is_ready()), "no question is ready");
+        if ok { dialog.click_ok() } else { dialog.click_cancel() }
+    }
+
     /// Clicks an element of the page in front.
     pub fn click_page(&self, selector: &str) {
         let page = self.window.active_page().expect("page");

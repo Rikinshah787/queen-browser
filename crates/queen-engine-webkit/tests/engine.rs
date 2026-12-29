@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, autoreleasepool};
@@ -21,7 +22,7 @@ use queen_testkit::{Request, Response, Server, pump_for, run_all, wait_for, wait
 
 mod support;
 
-use support::{kill_page, send_everything_to};
+use support::{BadCertificateServer, kill_page, send_everything_to, show_as};
 
 const LIMIT: Duration = Duration::from_secs(5);
 
@@ -45,6 +46,9 @@ fn main() -> ExitCode {
         ("01_address_when_page_starts_another_load", address_when_page_starts_another_load),
         ("01_address_when_window_opens_during_load", address_when_window_opens_during_load),
         ("01_push_state_changes_address", push_state_changes_address),
+        ("01_encrypted_means_everything_is", encrypted_means_everything_is),
+        ("01_bad_certificate_is_refused", bad_certificate_is_refused),
+        ("01_busy_page_is_not_confirmed", busy_page_is_not_confirmed),
         ("02_script_is_isolated", script_is_isolated),
         ("02_script_in_cross_site_frame", script_in_cross_site_frame),
         ("02_script_time_limit_and_errors", script_time_limit_and_errors),
@@ -64,12 +68,15 @@ fn main() -> ExitCode {
         ("07_only_web_addresses_load", only_web_addresses_load),
         ("07_public_site_cannot_reach_local_network", public_site_cannot_reach_local_network),
         ("07_user_can_reach_local_network", user_can_reach_local_network),
+        ("07_page_cannot_use_the_users_load", page_cannot_use_the_users_load),
+        ("07_allowed_navigations_arrive", allowed_navigations_arrive),
         ("08_temporary_sessions_share_nothing", temporary_sessions_share_nothing),
         ("08_named_session_returns", named_session_returns),
         ("09_old_labels_fail", old_labels_fail),
         ("09_history_gives_new_id", history_gives_new_id),
         ("09_main_frame_is_the_page_on_screen", main_frame_is_the_page_on_screen),
         ("10_unknown_ids_are_errors", unknown_ids_are_errors),
+        ("10_gaps_are_visible", gaps_are_visible),
         ("10_developer_tools_only_in_debug", developer_tools_only_in_debug),
     ])
 }
@@ -523,6 +530,63 @@ fn push_state_changes_address() {
     assert!(wait_until(|| b.address() == server.url("/pushed")), "{}", b.address());
 }
 
+/// WebKit refuses the parts of an encrypted page that are not encrypted, or asks for them
+/// with encryption. If that ever changes, `PageState::encrypted` must become false.
+fn encrypted_means_everything_is() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let view = b.engine.view(b.page).expect("view");
+    send_everything_to(&server, &view);
+    let named = server.url("/image").replace("127.0.0.1", "images.example");
+    let number = server.url("/image").replace("127.0.0.1", "8.8.8.8");
+    let parts = format!(
+        "<img src='{named}'><img src='{number}'><iframe src='{named}'></iframe>
+         <script src='{number}'></script><link rel=stylesheet href='{number}'>
+         <video src='{named}'></video>"
+    );
+    show_as(&view, "https://shop.example/", &parts);
+    assert!(wait_until(|| b.state(b.page).encrypted));
+    b.wait_event("load", |e| matches!(e, Event::LoadFinished { .. }));
+    assert_eq!(b.address(), "https://shop.example/");
+    assert!(b.state(b.page).encrypted && server.requests("/image").is_empty());
+    // The same parts do load in a page without encryption, which is never called encrypted.
+    b.events.borrow_mut().clear();
+    show_as(&view, "http://shop.example/", &parts);
+    assert!(wait_until(|| server.requests("/image").len() >= 4));
+    b.wait_event("load", |e| matches!(e, Event::LoadFinished { .. }));
+    assert!(!b.state(b.page).encrypted);
+}
+
+fn bad_certificate_is_refused() {
+    let (server, b) = (BadCertificateServer::start(), Bench::new());
+    assert!(wait_until(|| server.answers()), "the test server does not work");
+    b.start(b.page, &format!("https://localhost:{}/", server.port));
+    let failed = b.wait_event("error", |e| matches!(e, Event::LoadFailed { .. }));
+    let Event::LoadFailed { error, committed: false, .. } = failed else { panic!("{failed:?}") };
+    assert_eq!(error.kind, LoadErrorKind::Insecure, "{error:?}");
+    assert!(!b.saw(|e| matches!(e, Event::Committed { .. })));
+    assert!(b.state(b.page).address.is_none() && !b.state(b.page).encrypted);
+}
+
+/// Such a page cannot tell its address. That must be visible, and end by itself.
+fn busy_page_is_not_confirmed() {
+    let server = page(
+        "<title>busy</title><h1>Busy</h1><script>
+           const end = Date.now() + 6500; while (Date.now() < end) {}</script>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/a"));
+    assert!(!b.state(b.page).unconfirmed);
+    b.start(b.page, &server.url("/"));
+    b.wait_event("commit", |e| matches!(e, Event::Committed { .. }));
+    assert_eq!(b.address(), "");
+    assert!(wait_until(|| b.state(b.page).unconfirmed));
+    assert_eq!(b.address(), "", "nobody has confirmed an address");
+    // The answer counts although it comes late.
+    assert!(wait_until(|| b.address() == server.url("/")), "the late answer was lost");
+    assert!(!b.state(b.page).unconfirmed && b.title_becomes("busy"));
+    assert!(wait_until(|| b.state(b.page).main_frame.is_some()));
+}
+
 fn script_is_isolated() {
     let server = page(
         "<script>
@@ -881,6 +945,9 @@ fn only_web_addresses_load() {
     assert_eq!(b.address(), server.url("/b"));
 }
 
+/// How often `/again` was asked for.
+static AGAIN: AtomicU32 = AtomicU32::new(0);
+
 /// A public site that tries to reach a program on this Mac, or a device next to it.
 fn local_network_site(r: &Request) -> Response {
     let port = r.header("Host").and_then(|h| h.split(':').nth(1)).unwrap_or("80").to_owned();
@@ -906,6 +973,22 @@ fn local_network_site(r: &Request) -> Response {
             "<title>fetch</title><script>fetch('{local}?fetch', {{ mode: 'no-cors' }})
                .then(() => document.title = 'sent', () => document.title = 'refused')</script>"
         )),
+        // Whenever the user leaves, it wants to open a local address of its own.
+        "/grab" => Response::html(format!(
+            "<title>grab</title><script>setInterval(() => {{ location = '{local}?grab' }}, 20)
+             </script>"
+        )),
+        // The first answer is a page that loads itself again. The second leads away.
+        "/again" if query.is_empty() => {
+            let first = AGAIN.fetch_add(1, Ordering::Relaxed).is_multiple_of(2);
+            let page = "<title>again</title><script>location.reload()</script>";
+            if first { Response::html(page) } else { Response::redirect(&format!("{local}?again")) }
+                .with_header("Cache-Control", "no-store")
+        }
+        "/slow-local" => {
+            Response::html("<title>slow local</title>").after(Duration::from_millis(600))
+        }
+        "/slow-away" => Response::redirect(query).after(Duration::from_millis(600)),
         "/away" => Response::redirect(query),
         "/local" => Response::html("<title>local</title>"),
         "/fine" => Response::html("<title>fine</title>"),
@@ -933,6 +1016,12 @@ fn public_site_cannot_reach_local_network() {
         assert!(ok, "nothing happened after {id}");
         assert!(b.saw(blocked(true)), "{id} was not refused");
     }
+    b.events.borrow_mut().clear();
+    b.start(b.page, &public("/again"));
+    assert!(wait_until(|| b.saw(blocked(true)) || !server.requests("/local").is_empty()));
+    assert_eq!(server.requests("/again").len(), 2);
+    assert!(b.saw(blocked(true)), "a reload was not refused");
+    b.open(&public("/start"));
     // Links to other public sites work, so it is not the click.
     b.click("#good");
     assert!(b.title_becomes("fine"));
@@ -951,16 +1040,49 @@ fn public_site_cannot_reach_local_network() {
     println!("     fetch from a public page to this Mac: {}", b.state(b.page).title.raw());
 }
 
+/// The user opens a local address. Until it is there, the public page on screen has no
+/// more rights than before.
+fn page_cannot_use_the_users_load() {
+    let (server, b) = (Server::start(local_network_site), Bench::new());
+    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    let grab = server.url("/grab").replace("127.0.0.1", "shop.example");
+    for address in
+        [server.url("/slow-local"), server.url(&format!("/slow-away?{}", server.url("/fine")))]
+    {
+        b.start(b.page, &grab);
+        assert!(b.title_becomes("grab"));
+        let blocked = || {
+            let events = b.events.borrow();
+            events.iter().filter(|e| matches!(e, Event::NavigationBlocked { .. })).count()
+        };
+        assert!(wait_until(|| blocked() > 1), "the page does not try");
+        let before = blocked();
+        b.engine.navigate(b.page, &WebAddress::parse(&address).expect("address")).expect("open");
+        assert!(wait_until(|| blocked() > before + 2), "{} attempts", blocked() - before);
+        // The user arrives, or is refused, and the page never gets its way.
+        let ended = |e: &Event| matches!(e, Event::LoadFailed { requested: true, .. });
+        assert!(wait_until(|| b.address() == address || b.saw(ended)), "{address}");
+        assert!(server.requests("/local").is_empty(), "{:?}", server.requests("/local"));
+    }
+}
+
 fn user_can_reach_local_network() {
     let (server, b) = (Server::start(local_network_site), Bench::new());
     send_everything_to(&server, &b.engine.view(b.page).expect("view"));
     let public = |path: &str| server.url(path).replace("127.0.0.1", "shop.example");
-    // Also while a public page is on screen, and also if the local server redirects.
-    for address in [server.url("/local"), server.url(&format!("/away?{}", server.url("/local")))] {
-        b.open(&public("/start"));
-        b.open(&address);
-        assert_eq!(b.address(), server.url("/local"));
-    }
+    // If the local server redirects, that works in a new page. While a public page is on
+    // screen it is refused, because it could just as well be that page. The window then
+    // opens a new page: see `s07` in the tests of the app.
+    let redirect = server.url(&format!("/away?{}", server.url("/local")));
+    b.open(&redirect);
+    assert_eq!(b.address(), server.url("/local"));
+    b.open(&public("/start"));
+    b.start(b.page, &redirect);
+    b.wait_event("refusal", |e| matches!(e, Event::LoadFailed { requested: true, .. }));
+    assert_eq!(b.address(), public("/start"));
+    // Without a redirect it always works.
+    b.open(&server.url("/local"));
+    assert_eq!(b.address(), server.url("/local"));
     // Back is a choice of the user as well.
     b.open(&public("/start"));
     b.events.borrow_mut().clear();
@@ -976,6 +1098,37 @@ fn user_can_reach_local_network() {
     b.start(b.page, &(public("/away?") + &server.url("/local")));
     b.wait_event("refusal", |e| matches!(e, Event::LoadFailed { requested: true, .. }));
     assert_eq!(server.requests("/local").len(), before);
+}
+
+/// We answer WebKit with a private value, so that links do not open other apps. This
+/// shows that the pages still load. Nothing here shows that no app opens.
+fn allowed_navigations_arrive() {
+    let server = page(
+        "<a id=link href=/b>x</a><a id=redirect href=/redirect>x</a>
+         <a id=window target=_blank href=/a>x</a>
+         <a id=other onclick=\"this.host = this.host.replace('127.0.0.1', 'localhost')\"
+            href=/b>x</a>
+         <form method=post action=/send><input name=a value=1><button>x</button></form>",
+    );
+    let b = Bench::new();
+    let other = server.other_site_url("/b");
+    for (id, address) in [
+        ("#link", server.url("/b")),
+        ("#redirect", server.url("/b")),
+        ("#other", other),
+        ("button", server.url("/send")),
+    ] {
+        b.open(&server.url("/"));
+        b.click(id);
+        assert!(wait_until(|| b.address() == address), "{id}: {}", b.address());
+    }
+    assert_eq!(server.requests("/send")[0].body, "a=1");
+    b.open(&server.url("/"));
+    b.click("#window");
+    let event = b.wait_event("window", |e| matches!(e, Event::WindowOpened { .. }));
+    let Event::WindowOpened { opened, .. } = event else { unreachable!() };
+    assert!(wait_until(|| b.state(opened).title.raw() == "A"));
+    b.engine.close_page(opened).expect("close");
 }
 
 fn cookies_sent(server: &Server) -> Vec<Option<String>> {
@@ -1117,6 +1270,25 @@ fn unknown_ids_are_errors() {
     assert_eq!(b.engine.open_page(session), Err(EngineError::NoSuchSession));
     let shot = b.ask(|r| b.engine.screenshot(page, None, LIMIT, r));
     assert_eq!(shot.map(|_| ()), Err(EngineError::NoSuchPage));
+}
+
+/// Whoever uses the engine can ask what is missing. If one of these starts to work,
+/// change it here and in `docs/architecture.md`.
+fn gaps_are_visible() {
+    let server =
+        page("<body style='margin:0'><iframe src=/b style='margin:200px 0 0 50px'></iframe>");
+    let b = Bench::new();
+    let can = b.engine.capabilities();
+    assert!(!can.frame_positions && !can.background_input && !can.page_change_events);
+    assert!(!can.downloads && !can.request_log);
+    assert_eq!(can.request_control, RequestControl::Navigations);
+    assert!(can.isolated_scripts && can.cross_site_frames && can.screenshots && can.trusted_input);
+    // What the first one means: this heading is 200 lower and 50 further to the right.
+    b.open(&server.url("/"));
+    let frame = wait_for("frame", || b.engine.frames(b.page).ok()?.get(1).copied());
+    let found = b.ask(|r| b.engine.find_elements(b.page, frame, "h1", 1, r)).expect("find");
+    let rect = found.first().expect("heading").rect;
+    assert!(rect.x < 50.0 && rect.y < 200.0, "{rect:?}");
 }
 
 fn developer_tools_only_in_debug() {

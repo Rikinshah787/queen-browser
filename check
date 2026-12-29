@@ -4,7 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # All checks in one command. It stops at the first one that fails.
-#   ./check          everything; opens windows for about a minute
+#   ./check          everything; opens windows for a few minutes
 #   ./check --quick  without the finished app
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -11,9 +11,22 @@ use queen_engine::{DialogId, DialogKind, PageId, WebAddress};
 pub struct Dialog {
     pub id: DialogId,
     pub kind: DialogKind,
-    /// Cleaned for our own interface.
+    /// The site that asks, as the engine names it.
+    pub origin: String,
+    /// Its name, cleaned for our own interface.
     pub site: String,
     pub text: String,
+    /// This site has asked so often that the user may want no more of it.
+    pub may_stop: bool,
+}
+
+/// How often a site has asked something since the user last chose where to go.
+#[derive(Clone, Debug, Default)]
+pub struct Asked {
+    pub origin: String,
+    pub times: u32,
+    /// The user does not want to see more.
+    pub stopped: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -27,9 +40,17 @@ pub struct Tab {
     pub requested_by_user: bool,
     /// The page on screen has already stopped this load of the user once.
     pub stopped_before: bool,
+    /// A new page has already taken over the tab for this load.
+    pub fresh: bool,
+    /// While the user's load was under way, something wanted to open a local address
+    /// and was refused: a redirect of that load, or the page on screen.
+    pub local_refused: bool,
     /// One line for the user about this tab.
     pub message: Option<String>,
     pub dialogs: Vec<Dialog>,
+    pub asked: Vec<Asked>,
+    /// The user has chosen where to go. The next page may ask questions again.
+    pub ask_again: bool,
 }
 
 impl Tab {
@@ -40,9 +61,38 @@ impl Tab {
             requested: None,
             requested_by_user: false,
             stopped_before: false,
+            fresh: false,
+            local_refused: false,
             message: None,
             dialogs: Vec::new(),
+            asked: Vec::new(),
+            ask_again: false,
         }
+    }
+}
+
+/// Questions of one tab that can wait at the same time. Frames can ask as well.
+const MAX_WAITING: usize = 10;
+const MAX_ASKING_SITES: usize = 50;
+
+impl Tab {
+    /// Adds a question. False if the user must not see it.
+    pub fn ask(&mut self, mut dialog: Dialog) -> bool {
+        let index = self.asked.iter().position(|asked| asked.origin == dialog.origin);
+        let index = index.unwrap_or_else(|| {
+            self.asked.push(Asked { origin: dialog.origin.clone(), ..Asked::default() });
+            self.asked.len() - 1
+        });
+        let asked = &mut self.asked[index];
+        asked.times += 1;
+        dialog.may_stop = asked.times > 2;
+        // Someone with that many sites only wants to start counting again.
+        if asked.stopped || index >= MAX_ASKING_SITES || self.dialogs.len() >= MAX_WAITING {
+            self.asked.truncate(MAX_ASKING_SITES);
+            return false;
+        }
+        self.dialogs.push(dialog);
+        true
     }
 }
 
@@ -215,6 +265,41 @@ mod tests {
         // The tab that it opened still goes back to it.
         assert!(tabs.select(page(9)) && tabs.remove(page(9)));
         assert_eq!(state(&tabs).1, Some(7));
+    }
+
+    #[test]
+    fn questions_have_limits() {
+        let question = |n: u64, origin: &str| Dialog {
+            id: DialogId::from_raw(n),
+            kind: DialogKind::Alert,
+            origin: origin.into(),
+            site: String::new(),
+            text: String::new(),
+            may_stop: false,
+        };
+        let mut tab = Tab::new(page(1), None);
+        for n in 1..=3 {
+            assert!(tab.ask(question(n, "a")));
+        }
+        let offers: Vec<_> = tab.dialogs.iter().map(|d| d.may_stop).collect();
+        assert_eq!(offers, [false, false, true]);
+        // Another site is counted for itself.
+        assert!(tab.ask(question(4, "b")) && !tab.dialogs[3].may_stop);
+        tab.asked[0].stopped = true;
+        assert!(!tab.ask(question(5, "a")) && tab.ask(question(6, "b")));
+        // Not without end, and neither with ever new sites.
+        for n in 0..20 {
+            tab.ask(question(n, "c"));
+        }
+        assert_eq!(tab.dialogs.len(), MAX_WAITING);
+        tab.dialogs.clear();
+        let shown = (0..200).filter(|n| {
+            let shown = tab.ask(question(*n, &n.to_string()));
+            tab.dialogs.clear();
+            shown
+        });
+        assert!(shown.count() < MAX_ASKING_SITES);
+        assert_eq!(tab.asked.len(), MAX_ASKING_SITES);
     }
 
     #[test]

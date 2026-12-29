@@ -44,7 +44,7 @@ pub fn run(target: Target<'_>, body: &str, limit: Duration, reply: Reply<String>
     let value: Retained<AnyObject> = NSString::from_str(target.document).into();
     let arguments = NSDictionary::from_retained_objects(&[&*key], &[value]);
 
-    let done = text_reply(limit, reply);
+    let done = text_reply(Once::with_limit(reply, limit));
     // SAFETY: On the main thread. The dictionary has string keys and a string value, which
     // are types that WebKit accepts, and WebKit copies the block.
     unsafe {
@@ -59,10 +59,10 @@ pub fn run(target: Target<'_>, body: &str, limit: Duration, reply: Reply<String>
 }
 
 /// The number and the address of the document that is in the main frame now, with a
-/// space between them.
+/// space between them. A busy document answers late, and there is no time limit.
 pub fn document(view: &WKWebView, world: &WKContentWorld, reply: Reply<String>) {
     let source = NSString::from_str("`${globalThis.__queen?.doc} ${location.href}`");
-    let done = text_reply(Duration::from_secs(5), reply);
+    let done = text_reply(Once::new(reply));
     // SAFETY: On the main thread. No frame means the main frame, and WebKit copies the block.
     unsafe {
         view.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
@@ -77,8 +77,7 @@ pub fn document(view: &WKWebView, world: &WKContentWorld, reply: Reply<String>) 
 type ScriptBlock = RcBlock<dyn Fn(*mut AnyObject, *mut NSError)>;
 
 /// Passes on a result that must be text.
-fn text_reply(limit: Duration, reply: Reply<String>) -> ScriptBlock {
-    let once = Once::with_limit(reply, limit);
+fn text_reply(once: Once<String>) -> ScriptBlock {
     RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
         // SAFETY: WebKit passes null or a valid object that lives during this call.
         let (value, error) = unsafe { (value.as_ref(), error.as_ref()) };

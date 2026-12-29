@@ -27,9 +27,15 @@ objc2-web-kit.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# A cycle, but only for tests: they need a window, and a call that the app may not make.
+queen-app = { path = "../queen-app" }
 queen-testkit.workspace = true
 
 # These tests need the main thread, so they have their own `main`.
 [[test]]
 name = "engine"
+harness = false
+
+[[test]]
+name = "window"
 harness = false

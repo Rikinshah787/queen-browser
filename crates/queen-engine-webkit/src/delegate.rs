@@ -12,8 +12,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueChangeKey, NSString, NSURL,
-    NSURLRequest,
+    NSArray, NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueChangeKey, NSProcessInfo,
+    NSString, NSURL, NSURLRequest,
 };
 use objc2_web_kit::*;
 use queen_engine::{
@@ -90,19 +90,21 @@ define_class!(
             action: &WKNavigationAction,
             decide: &DynBlock<dyn Fn(WKNavigationActionPolicy)>,
         ) {
+            let request = self.with(|_, page| navigation_request(page, action));
+            let main_frame = request.as_ref().is_some_and(|request| request.main_frame);
             let allowed = self
-                .with(|engine, page| {
-                    let request = navigation_request(page, action);
+                .with(|engine, _| {
+                    let Some(request) = request else { return false };
                     // SAFETY: Plain getters, on the main thread.
                     let (download, target) =
                         unsafe { (action.shouldPerformDownload(), action.targetFrame()) };
                     engine.allows(request, download, target.is_none())
                 })
                 .unwrap_or(false);
-            decide.call((if allowed {
-                WKNavigationActionPolicy::Allow
-            } else {
-                WKNavigationActionPolicy::Cancel
+            decide.call((match allowed {
+                false => WKNavigationActionPolicy::Cancel,
+                true if main_frame => allow_without_app(),
+                true => WKNavigationActionPolicy::Allow,
             },));
         }
 
@@ -249,7 +251,7 @@ define_class!(
             &self,
             _view: &WKWebView,
             parameters: &WKOpenPanelParameters,
-            _frame: &WKFrameInfo,
+            frame: &WKFrameInfo,
             done: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
         ) {
             let pending = PendingChooser::new(done.copy());
@@ -257,7 +259,10 @@ define_class!(
             let (multiple, directories) = unsafe {
                 (parameters.allowsMultipleSelection(), parameters.allowsDirectories())
             };
-            self.with(|engine, page| engine.open_chooser(page, pending, multiple, directories));
+            let origin = origin_of(frame);
+            self.with(|engine, page| {
+                engine.open_chooser(page, pending, multiple, directories, origin);
+            });
         }
 
         #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
@@ -306,6 +311,28 @@ impl Delegate {
     ) {
         let (message, origin) = (Untrusted::new(message.to_string()), origin_of(frame));
         self.with(|engine, page| engine.open_dialog(page, pending, kind, message, origin));
+    }
+}
+
+/// `_WKNavigationActionPolicyAllowWithoutTryingAppLink`, a private value of WebKit. It is
+/// defined as `WKNavigationActionPolicyAllow + 2` in
+/// `Source/WebKit/UIProcess/API/Cocoa/WKNavigationDelegatePrivate.h`. With plain `Allow`,
+/// `NavigationState::tryInterceptNavigation` in `UIProcess/Cocoa/NavigationState.mm` can
+/// open another app that is registered for the link, instead of loading the page. There
+/// is no public way to say no that keeps the request as it is.
+const ALLOW_WITHOUT_APP: WKNavigationActionPolicy =
+    WKNavigationActionPolicy(WKNavigationActionPolicy::Allow.0 + 2);
+
+/// The versions of macOS on which our tests have run with that value. On another one we
+/// use the public value, because the private one could be gone or mean something else.
+const TESTED_MACOS: [isize; 1] = [27];
+
+fn allow_without_app() -> WKNavigationActionPolicy {
+    let version = NSProcessInfo::processInfo().operatingSystemVersion().majorVersion;
+    if TESTED_MACOS.contains(&version) {
+        ALLOW_WITHOUT_APP
+    } else {
+        WKNavigationActionPolicy::Allow
     }
 }
 

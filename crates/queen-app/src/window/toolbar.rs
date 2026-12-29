@@ -14,7 +14,7 @@ use objc2_foundation::NSString;
 use queen_engine_webkit::native::{AddressField, click, on_action};
 
 use super::{Commands, Stack, layout};
-use crate::shell::{Command, Site, ViewModel};
+use crate::shell::{Command, ViewModel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolbarButton {
@@ -64,7 +64,7 @@ impl Toolbar {
         self.forward.setEnabled(view.can_go_forward);
         self.reload.setHidden(view.loading);
         self.stop.setHidden(!view.loading);
-        self.show_site(view.site.as_ref());
+        self.show_site(view);
 
         // Gray means: this is not the page that you see.
         let color = if view.address_pending {
@@ -82,9 +82,16 @@ impl Toolbar {
         }
     }
 
-    fn show_site(&self, site: Option<&Site>) {
+    fn show_site(&self, view: &ViewModel) {
+        let site = view.site.as_ref();
         let host = site.map(|site| site.host.as_str()).unwrap_or_default();
-        self.warning.setHidden(site.is_none_or(|site| site.encrypted));
+        let warning = match site {
+            None if view.unconfirmed => "Site not confirmed",
+            Some(site) if !site.encrypted => "Not secure",
+            _ => "",
+        };
+        self.warning.setHidden(warning.is_empty());
+        self.warning.setStringValue(&NSString::from_str(warning));
         self.host.setHidden(host.is_empty());
         let host = NSString::from_str(host);
         self.host.setStringValue(&host);
@@ -104,7 +111,8 @@ impl Toolbar {
         if self.warning.isHidden() {
             return host;
         }
-        format!("{}: {host}", self.warning.stringValue())
+        let warning = self.warning.stringValue().to_string();
+        if host.is_empty() { warning } else { format!("{warning}: {host}") }
     }
 
     pub fn click(&self, button: ToolbarButton) {

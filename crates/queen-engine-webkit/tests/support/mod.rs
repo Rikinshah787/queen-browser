@@ -5,12 +5,14 @@
 //! Private and unusual calls that only the tests need.
 
 use std::ffi::{CString, c_char, c_void};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 
 use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::NSView;
-use objc2_foundation::NSArray;
+use objc2_foundation::{NSArray, NSString, NSURL, NSURLRequest};
 use queen_testkit::Server;
 
 #[link(name = "Network", kind = "framework")]
@@ -42,6 +44,73 @@ pub fn send_everything_to(server: &Server, view: &NSView) {
     }
 }
 
+/// Shows a page as if `address` had sent it, also an `https` one.
+pub fn show_as(view: &NSView, address: &str, html: &str) {
+    let url = NSURL::URLWithString(&NSString::from_str(address)).expect("address");
+    let (request, html) = (NSURLRequest::requestWithURL(&url), NSString::from_str(html));
+    // SAFETY: Valid objects of the types that this method of `WKWebView` takes, on the main
+    // thread.
+    let _: Option<Retained<AnyObject>> =
+        unsafe { msg_send![view, loadSimulatedRequest: &*request, responseHTMLString: &*html] };
+}
+
+/// A server with a certificate that nobody trusts. It exists only in a temporary
+/// folder, and is never added to this Mac.
+pub struct BadCertificateServer {
+    process: Child,
+    folder: PathBuf,
+    pub port: u16,
+}
+
+impl BadCertificateServer {
+    pub fn start() -> Self {
+        let folder = std::env::temp_dir().join(format!("queen-tls-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("temporary folder");
+        let (key, certificate) = (folder.join("key.pem"), folder.join("certificate.pem"));
+        let openssl = || {
+            let mut command = Command::new("/usr/bin/openssl");
+            command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            command
+        };
+        let made = openssl()
+            .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2"])
+            .args(["-subj", "/CN=localhost", "-keyout"])
+            .arg(&key)
+            .arg("-out")
+            .arg(&certificate)
+            .status();
+        assert!(made.expect("openssl").success());
+        let free = std::net::TcpListener::bind("127.0.0.1:0").expect("a free local port");
+        let port = free.local_addr().expect("a local address").port();
+        drop(free);
+        let process = openssl()
+            .args(["s_server", "-www", "-accept", &port.to_string(), "-key"])
+            .arg(&key)
+            .arg("-cert")
+            .arg(&certificate)
+            .spawn()
+            .expect("openssl");
+        Self { process, folder, port }
+    }
+
+    /// True if it answers someone who does not check the certificate.
+    pub fn answers(&self) -> bool {
+        let address = format!("https://127.0.0.1:{}/", self.port);
+        let curl = Command::new("/usr/bin/curl")
+            .args(["--silent", "--insecure", "--max-time", "2", "--output", "/dev/null", &address])
+            .status();
+        curl.is_ok_and(|status| status.success())
+    }
+}
+
+impl Drop for BadCertificateServer {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
 /// Ends the process of a page, as if it had crashed.
 pub fn kill_page(view: &NSView) {
     // SAFETY: A getter without arguments that returns a `pid_t`. It is private, so only tests
@@ -49,6 +118,6 @@ pub fn kill_page(view: &NSView) {
     let process: i32 = unsafe { msg_send![view, _webProcessIdentifier] };
     assert!(process > 1);
     let process = process.to_string();
-    let status = std::process::Command::new("/bin/kill").args(["-9", &process]).status();
+    let status = Command::new("/bin/kill").args(["-9", &process]).status();
     assert!(status.expect("kill").success());
 }

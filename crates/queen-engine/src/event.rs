@@ -94,6 +94,8 @@ pub enum Event {
         chooser: FileChooserId,
         multiple: bool,
         directories: bool,
+        /// The site that asks, which can be a frame inside the page.
+        origin: Untrusted<String>,
     },
     /// The page opened a window. `opened` is a new page in the same session, and
     /// the engine is already loading `address` in it, as a request of `page`.

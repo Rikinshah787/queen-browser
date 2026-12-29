@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use queen_engine::{
     BlockReason, DialogAnswer, DialogId, Engine, EngineError, Event, FileChooserId, LoadError,
-    LoadErrorKind, PageId, PageState, Permission, SessionId, Untrusted, WebAddress,
+    LoadErrorKind, PageId, PageState, Permission, Reach, SessionId, Untrusted, WebAddress,
 };
 
 use crate::address;
@@ -46,6 +46,8 @@ pub enum Command {
     /// Escape in the address bar.
     CancelAddress,
     AnswerDialog(DialogId, DialogAnswer),
+    /// Answers "cancel", now and to every later question of the same site.
+    StopDialogs(DialogId),
     ChooseFiles(FileChooserId, Vec<PathBuf>),
     Quit,
 }
@@ -59,6 +61,8 @@ pub struct ViewModel {
     pub loading: bool,
     /// The site of the page that is on screen now, never of one that is loading.
     pub site: Option<Site>,
+    /// A page is on screen, but does not tell which one it is.
+    pub unconfirmed: bool,
     pub address: String,
     /// True if `address` is only what the user asked for. Another page, or none, is
     /// on screen.
@@ -91,7 +95,9 @@ pub trait Window {
     fn focus_address(&self);
     fn focus_page(&self, page: PageId);
     /// Must lead to one `Command::ChooseFiles`, also when the user cancels.
-    fn choose_files(&self, chooser: FileChooserId, multiple: bool, directories: bool);
+    fn choose_files(&self, chooser: FileChooserId, site: &str, multiple: bool, directories: bool);
+    /// The page that asked is gone.
+    fn close_file_chooser(&self);
     /// The last tab is gone, or the user wants to quit.
     fn close(&self);
 }
@@ -105,6 +111,8 @@ struct State {
     tabs: Tabs,
     address_version: u64,
     shown: ViewModel,
+    /// The page and the question for which the file sheet is open.
+    choosing: Option<(PageId, FileChooserId)>,
 }
 
 pub struct Shell {
@@ -124,8 +132,12 @@ impl Shell {
         session: SessionId,
         settings: Settings,
     ) -> Rc<Self> {
-        let state =
-            State { tabs: Tabs::default(), address_version: 0, shown: ViewModel::default() };
+        let state = State {
+            tabs: Tabs::default(),
+            address_version: 0,
+            shown: ViewModel::default(),
+            choosing: None,
+        };
         let shell = Rc::new(Self {
             engine,
             window,
@@ -221,7 +233,9 @@ impl Shell {
             Command::FocusAddress => self.window.focus_address(),
             Command::Quit => self.window.close(),
             Command::AnswerDialog(dialog, answer) => self.answer_dialog(dialog, answer),
+            Command::StopDialogs(dialog) => self.stop_dialogs(dialog),
             Command::ChooseFiles(chooser, files) => {
+                self.state.borrow_mut().choosing.take_if(|(_, open)| *open == chooser);
                 // The page may be gone by now. Then there is nobody left to tell.
                 let _ = self.engine.answer_file_chooser(chooser, &files);
             }
@@ -239,6 +253,7 @@ impl Shell {
     }
 
     fn do_page_command(&self, page: PageId, command: Command) {
+        let leaves = !matches!(command, Command::Stop | Command::CancelAddress);
         match command {
             Command::Back => self.report(page, self.engine.back(page)),
             Command::Forward => self.report(page, self.engine.forward(page)),
@@ -274,15 +289,20 @@ impl Shell {
             }
             _ => {}
         }
+        self.with_tab(page, |tab| tab.ask_again = leaves);
     }
 
     fn do_event(&self, event: Event) {
         let page = event.page();
         match event {
             Event::Committed { .. } => {
+                self.page_gone(page);
                 self.with_tab(page, |tab| {
                     tab.message = None;
                     tab.dialogs.clear();
+                    if std::mem::take(&mut tab.ask_again) {
+                        tab.asked.clear();
+                    }
                     forget_request(tab);
                 });
             }
@@ -297,17 +317,19 @@ impl Shell {
             Event::LoadFailed { requested: true, error, .. }
                 if error.kind == LoadErrorKind::Refused =>
             {
-                self.with_tab(page, |tab| {
-                    forget_request(tab);
-                    let reason = "Not opened: this address leads to something that is not a page.";
-                    tab.message.get_or_insert_with(|| reason.into());
-                });
+                self.refused(page);
             }
             Event::LoadFailed { error, .. }
                 if !matches!(error.kind, LoadErrorKind::Cancelled | LoadErrorKind::Refused) =>
             {
                 let host = self.with_tab(page, |tab| tab.requested.as_ref()?.host()).flatten();
                 self.set_message(Some(page), Some(explain(host.as_deref(), &error)));
+            }
+            Event::NavigationBlocked { reason: BlockReason::LocalNetwork, .. }
+                if self.with_tab(page, |tab| local_request(tab).is_some()) == Some(true) =>
+            {
+                // How the user's load ends decides what this was.
+                self.with_tab(page, |tab| tab.local_refused = true);
             }
             Event::NavigationBlocked { main_frame: true, reason, .. } => {
                 let reason = match reason {
@@ -344,22 +366,30 @@ impl Shell {
                 );
             }
             Event::PageCrashed { .. } => {
+                self.page_gone(page);
                 self.with_tab(page, |tab| tab.dialogs.clear());
                 let message = "This page stopped working. Reload it to try again.";
                 self.set_message(Some(page), Some(message.into()));
             }
-            Event::DialogOpened { dialog, kind, message, origin, .. } => {
-                let dialog = Dialog {
-                    id: dialog,
-                    kind,
-                    site: site_name(&origin),
-                    text: message.display_text(MAX_DIALOG_TEXT),
-                };
-                self.with_tab(page, |tab| tab.dialogs.push(dialog));
+            Event::DialogOpened { dialog: id, kind, message, origin, .. } => {
+                let (site, text) = (site_name(&origin), message.display_text(MAX_DIALOG_TEXT));
+                let origin = origin.into_raw();
+                let dialog = Dialog { id, kind, origin, site, text, may_stop: false };
+                if self.with_tab(page, |tab| tab.ask(dialog)) != Some(true) {
+                    let _ = self.engine.answer_dialog(id, DialogAnswer::Cancel);
+                }
             }
-            Event::FileChooserOpened { chooser, multiple, directories, .. } => {
-                if self.state.borrow().tabs.is_active(page) {
-                    self.window.choose_files(chooser, multiple, directories);
+            Event::FileChooserOpened { chooser, multiple, directories, origin, .. } => {
+                let free = {
+                    let mut state = self.state.borrow_mut();
+                    let free = state.choosing.is_none() && state.tabs.is_active(page);
+                    if free {
+                        state.choosing = Some((page, chooser));
+                    }
+                    free
+                };
+                if free {
+                    self.window.choose_files(chooser, &site_name(&origin), multiple, directories);
                 } else {
                     let _ = self.engine.answer_file_chooser(chooser, &[]);
                 }
@@ -378,8 +408,7 @@ impl Shell {
 
     /// The page on screen stopped a load that the user started, or started another
     /// one instead. That can be by chance, so we try once more. If it happens again,
-    /// a new page takes over the tab. The old one cannot touch that, but its history
-    /// is lost.
+    /// a new page takes over the tab.
     fn stopped_by_page(&self, page: PageId) {
         let wanted = self.with_tab(page, |tab| {
             let wanted = tab.requested.clone().filter(|_| tab.requested_by_user);
@@ -390,18 +419,47 @@ impl Shell {
             Some((wanted?, again))
         });
         let Some((address, again)) = wanted.flatten() else { return };
-        if !again {
-            return self.navigate(page, address);
+        if again {
+            self.load_in_new_page(page, address);
+        } else {
+            self.navigate(page, address);
         }
+    }
+
+    /// The engine cannot tell a redirect of the user's load from an attempt of the page
+    /// on screen, so it refuses both if they lead to a local address. If the user chose a
+    /// local address, we load it again where no page can interfere, but only once. We
+    /// use what the user typed and never the refused address, which the page may have
+    /// chosen.
+    fn refused(&self, page: PageId) {
+        let wanted = self.with_tab(page, |tab| {
+            let wanted = local_request(tab).filter(|_| tab.local_refused);
+            if wanted.is_none() {
+                forget_request(tab);
+                let reason = "Not opened: this address leads to something that is not a page.";
+                tab.message.get_or_insert_with(|| reason.into());
+            }
+            wanted
+        });
+        if let Some(address) = wanted.flatten() {
+            self.load_in_new_page(page, address);
+        }
+    }
+
+    /// A new page takes over the tab. The old one cannot touch it, but its history is
+    /// lost.
+    fn load_in_new_page(&self, page: PageId, address: WebAddress) {
         let new = match self.engine.open_page(self.session) {
             Ok(new) => new,
             Err(error) => return self.report(page, Err(error)),
         };
         self.window.page_opened(new);
         self.state.borrow_mut().tabs.replace(page, new);
+        self.page_gone(page);
         self.window.page_closing(page);
         // It was in our list, so the engine knows it.
         let _ = self.engine.close_page(page);
+        self.with_tab(new, |tab| tab.fresh = true);
         self.navigate(new, address);
         if self.state.borrow().tabs.is_active(new) {
             self.show();
@@ -460,6 +518,7 @@ impl Shell {
         if !self.state.borrow_mut().tabs.remove(page) {
             return;
         }
+        self.page_gone(page);
         self.window.page_closing(page);
         // It was in our list, so the engine knows it.
         let _ = self.engine.close_page(page);
@@ -492,6 +551,32 @@ impl Shell {
             tab.requested_by_user = true;
         });
         self.report(page, result);
+    }
+
+    /// Nobody waits for the files any more. The sheet must not stay over another page.
+    fn page_gone(&self, page: PageId) {
+        let open = self.state.borrow_mut().choosing.take_if(|(asking, _)| *asking == page);
+        if open.is_some() {
+            self.window.close_file_chooser();
+        }
+    }
+
+    fn stop_dialogs(&self, dialog: DialogId) {
+        let cancelled = {
+            let mut state = self.state.borrow_mut();
+            let Some(tab) = state.tabs.active_mut() else { return };
+            let Some(first) = tab.dialogs.first().filter(|first| first.id == dialog) else {
+                return;
+            };
+            let origin = first.origin.clone();
+            for asked in tab.asked.iter_mut().filter(|asked| asked.origin == origin) {
+                asked.stopped = true;
+            }
+            tab.dialogs.extract_if(.., |waiting| waiting.origin == origin).collect::<Vec<_>>()
+        };
+        for dialog in cancelled {
+            let _ = self.engine.answer_dialog(dialog.id, DialogAnswer::Cancel);
+        }
     }
 
     /// Only the question that the user sees can be answered.
@@ -561,8 +646,9 @@ impl Shell {
             view.can_go_forward = page.can_go_forward;
             view.loading = page.loading;
             view.site = page.address.as_ref().and_then(|address| {
-                Some(Site { host: address.host()?, encrypted: address.is_encrypted() })
+                Some(Site { host: address.host()?, encrypted: page.encrypted })
             });
+            view.unconfirmed = page.unconfirmed;
             // An address that a page asked for is not shown before it is on screen.
             let asked = tab.requested.as_ref().filter(|_| tab.requested_by_user);
             view.address_pending = asked.is_some();
@@ -583,6 +669,14 @@ impl Shell {
 fn forget_request(tab: &mut Tab) {
     tab.requested = None;
     tab.stopped_before = false;
+    tab.fresh = false;
+    tab.local_refused = false;
+}
+
+/// The local address that the user is opening, if a new page could still help.
+fn local_request(tab: &Tab) -> Option<WebAddress> {
+    let user = tab.requested_by_user && !tab.fresh;
+    tab.requested.clone().filter(|address| user && address.reach() != Reach::Public)
 }
 
 fn title(state: Option<&PageState>) -> String {

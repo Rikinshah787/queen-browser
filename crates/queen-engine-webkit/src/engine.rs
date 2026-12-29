@@ -32,6 +32,11 @@ use crate::{elements, input, script, session, snapshot};
 /// How long the page on screen may delay a load that the user started.
 const BEGIN_LIMIT: Duration = Duration::from_secs(2);
 
+/// How long `LoadFinished` waits for the address of the document.
+const ADDRESS_LIMIT: Duration = Duration::from_secs(5);
+/// After this, a document that has not told its address counts as unconfirmed.
+const CONFIRM_LIMIT: Duration = Duration::from_millis(500);
+
 /// Only debug builds let Safari's Web Inspector attach to a page.
 pub const DEVELOPER_TOOLS: bool = cfg!(debug_assertions);
 
@@ -110,9 +115,10 @@ impl Inner {
     /// The address rule first, then the policy of the host application.
     pub fn allows(&self, request: NavigationRequest, download: bool, new_window: bool) -> bool {
         let page = request.page;
+        // A closed page can still try something for a moment.
+        let Ok(from) = self.page(page) else { return false };
         let mut decision = check_address(request.address.raw());
-        if let Ok(from) = self.page(page)
-            && let Ok(to) = WebAddress::parse(request.address.raw())
+        if let Ok(to) = WebAddress::parse(request.address.raw())
             && let Some(reach) = from.reach_of(&request)
         {
             decision = check_reach(reach, &to);
@@ -127,11 +133,8 @@ impl Inner {
             decision = policy(&request);
         }
         let NavigationDecision::Block(reason) = decision else {
-            if request.main_frame
-                && !new_window
-                && let Ok(page) = self.page(page)
-            {
-                *page.on_the_way.borrow_mut() = WebAddress::parse(request.address.raw()).ok();
+            if request.main_frame && !new_window {
+                *from.on_the_way.borrow_mut() = WebAddress::parse(request.address.raw()).ok();
             }
             return true;
         };
@@ -240,7 +243,9 @@ impl Inner {
         page.commits.set(page.commits.get() + 1);
         page.frames.borrow_mut().clear();
         *page.address.borrow_mut() = None;
+        page.unconfirmed.set(false);
         self.cancel_requests(id);
+        self.warn_if_unconfirmed(id, page.commits.get());
         self.emit(Event::Committed { page: id });
     }
 
@@ -252,13 +257,24 @@ impl Inner {
         if page.address.borrow().is_some() {
             return self.emit(Event::LoadFinished { page: id });
         }
-        let load = page.loads.get();
-        self.ask_document(id, move |engine, page, _| {
+        // A busy page may answer much later, so somebody must wait less long than we do.
+        let (load, commit, told) =
+            (page.loads.get(), page.commits.get(), Rc::new(Cell::new(false)));
+        let tell = move |engine: &Self| {
+            let Ok(page) = engine.page(id) else { return };
             // If another load has started, the end of that one is what matters now.
-            if page.loads.get() == load {
+            let current = page.loads.get() == load && page.commits.get() == commit;
+            if !told.replace(true) && current {
                 engine.emit(Event::LoadFinished { page: id });
             }
+        };
+        let (weak, late) = (self.this.clone(), tell.clone());
+        after(ADDRESS_LIMIT, move || {
+            if let Some(engine) = weak.upgrade() {
+                late(&engine);
+            }
         });
+        self.ask_document(id, move |engine, _, _| tell(engine));
     }
 
     /// Asks the document on screen for its address and number. The answer counts only
@@ -282,10 +298,23 @@ impl Inner {
         script::document(&page.view, &self.world, reply);
     }
 
+    fn warn_if_unconfirmed(&self, id: PageId, commit: u64) {
+        let weak = self.this.clone();
+        after(CONFIRM_LIMIT, move || {
+            let Some(engine) = weak.upgrade() else { return };
+            let Ok(page) = engine.page(id) else { return };
+            if page.commits.get() == commit && page.address.borrow().is_none() {
+                page.unconfirmed.set(true);
+                engine.emit(Event::StateChanged { page: id });
+            }
+        });
+    }
+
     fn set_address(&self, page: &Page, id: PageId, address: WebAddress) {
         let changed = page.address.borrow().as_ref() != Some(&address);
         if changed {
             *page.address.borrow_mut() = Some(address);
+            page.unconfirmed.set(false);
             self.emit(Event::StateChanged { page: id });
         }
     }
@@ -355,10 +384,16 @@ impl Inner {
         }
     }
 
-    fn add_page(&self, session: SessionId, configuration: &WKWebViewConfiguration) -> PageId {
+    fn add_page(
+        &self,
+        session: SessionId,
+        configuration: &WKWebViewConfiguration,
+        opened_by_page: bool,
+    ) -> PageId {
         let id = PageId::from_raw(self.next());
         let delegate = Delegate::new(self.this.clone(), id, self.mtm);
-        let page = Page::new(session, configuration, &self.world, delegate, self.mtm);
+        let page =
+            Page::new(session, configuration, &self.world, delegate, opened_by_page, self.mtm);
         self.pages.borrow_mut().insert(id, Rc::new(page));
         id
     }
@@ -378,7 +413,7 @@ impl Inner {
         if check_address(&address) != NavigationDecision::Allow || !page.may_open_window() {
             return None;
         }
-        let opened = self.add_page(page.session, configuration);
+        let opened = self.add_page(page.session, configuration, true);
         self.emit(Event::WindowOpened { page: opener, opened, address: Untrusted::new(address) });
         // The handler may have closed it already.
         let view = self.page(opened).ok()?.view.clone();
@@ -393,6 +428,9 @@ impl Inner {
         message: Untrusted<String>,
         origin: Untrusted<String>,
     ) {
+        if self.page(page).is_err() {
+            return;
+        }
         let dialog = DialogId::from_raw(self.next());
         self.dialogs.borrow_mut().insert(dialog, (page, pending));
         self.emit(Event::DialogOpened { page, dialog, kind, message, origin });
@@ -404,10 +442,14 @@ impl Inner {
         pending: PendingChooser,
         multiple: bool,
         directories: bool,
+        origin: Untrusted<String>,
     ) {
+        if self.page(page).is_err() {
+            return;
+        }
         let chooser = FileChooserId::from_raw(self.next());
         self.choosers.borrow_mut().insert(chooser, (page, pending));
-        self.emit(Event::FileChooserOpened { page, chooser, multiple, directories });
+        self.emit(Event::FileChooserOpened { page, chooser, multiple, directories, origin });
     }
 
     /// Dropping a pending dialog or chooser answers it with "cancel".
@@ -448,12 +490,14 @@ impl Engine for WebKitEngine {
         Capabilities {
             isolated_scripts: true,
             cross_site_frames: true,
+            frame_positions: false,
             screenshots: true,
             trusted_input: true,
             background_input: false,
             downloads: false,
             page_change_events: false,
             request_control: RequestControl::Navigations,
+            request_log: false,
             developer_tools: DEVELOPER_TOOLS,
         }
     }
@@ -511,7 +555,7 @@ impl Engine for WebKitEngine {
     fn open_page(&self, session: SessionId) -> Result<PageId> {
         let store = self.0.sessions.borrow().get(&session).map(|s| s.store.clone());
         let store = store.ok_or(EngineError::NoSuchSession)?;
-        Ok(self.0.add_page(session, &page::configuration(&store, self.0.mtm)))
+        Ok(self.0.add_page(session, &page::configuration(&store, self.0.mtm), false))
     }
 
     fn close_page(&self, page: PageId) -> Result<()> {
@@ -523,16 +567,20 @@ impl Engine for WebKitEngine {
     fn page_state(&self, page: PageId) -> Result<PageState> {
         let page = self.0.page(page)?;
         // SAFETY: Plain getters, on the main thread.
-        let (title, loading, can_go_back, can_go_forward) = unsafe {
+        let (title, loading, can_go_back, can_go_forward, secure) = unsafe {
             (
                 page.view.title().map(|t| t.to_string()).unwrap_or_default(),
                 page.view.isLoading(),
                 page.view.canGoBack(),
                 page.view.canGoForward(),
+                page.view.hasOnlySecureContent(),
             )
         };
         Ok(PageState {
             session: page.session,
+            encrypted: secure
+                && page.address.borrow().as_ref().is_some_and(WebAddress::is_encrypted),
+            unconfirmed: page.unconfirmed.get(),
             address: page.address.borrow().clone(),
             title: Untrusted::new(title),
             loading,

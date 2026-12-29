@@ -37,6 +37,11 @@ pub struct PageState {
     /// It is never the address of a load that has not replaced the page yet.
     /// `None` for a moment after a new document appears, until it is certain.
     pub address: Option<WebAddress>,
+    /// The connection and everything that the page has loaded are encrypted.
+    pub encrypted: bool,
+    /// The document on screen has not told its address for half a second, perhaps
+    /// because it is busy. It can show anything, so the user should know.
+    pub unconfirmed: bool,
     pub title: Untrusted<String>,
     pub loading: bool,
     pub can_go_back: bool,

@@ -1,0 +1,110 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Attacks on the window by a page that looks like a public site. They are here and
+//! not in the app, because the app may not contain the call that imitates one.
+
+use std::process::ExitCode;
+use std::time::Duration;
+
+use queen_testkit::{Request, Response, Server, pump_for, wait_until};
+
+#[path = "../../queen-app/tests/support/mod.rs"]
+mod app;
+// The other tests use the rest of it.
+#[allow(dead_code)]
+mod support;
+
+use app::{Browser, run};
+use support::send_everything_to;
+
+fn main() -> ExitCode {
+    run(&[
+        ("s07_router_opens_from_a_public_page", router_opens_from_a_public_page),
+        ("s07_public_page_gains_nothing_from_it", public_page_gains_nothing_from_it),
+        ("s07_public_address_stays_refused", public_address_stays_refused),
+    ])
+}
+
+fn site(r: &Request) -> Response {
+    let port = r.header("Host").and_then(|h| h.split(':').nth(1)).unwrap_or("80").to_owned();
+    let (path, query) = r.path.split_once('?').unwrap_or((&r.path, ""));
+    match path {
+        "/shop" => Response::html("<title>shop</title>"),
+        // Whenever the user leaves, it wants to open a local address of its own.
+        "/grab" => Response::html(format!(
+            "<title>grab</title><script>
+               setInterval(() => {{ location = 'http://127.0.0.1:{port}/stolen' }}, 20)</script>"
+        )),
+        // Like many routers: the first address leads to a page for signing in.
+        "/router" => Response::redirect("/sign-in").after(Duration::from_millis(500)),
+        "/sign-in" => Response::html("<title>sign in</title>"),
+        "/away" => Response::redirect(query),
+        _ => Response::html("<title>other</title>"),
+    }
+}
+
+/// A browser with one page of a public site.
+fn at(server: &Server, path: &str, title: &str) -> Browser {
+    let b = Browser::start(&[server.url("/other")]);
+    b.wait_titles(&["other"]);
+    let page = b.window.active_page().expect("page");
+    send_everything_to(server, &b.engine.view(page).expect("view"));
+    b.type_address(&public(server, path));
+    b.wait_titles(&[title]);
+    b.wait_address(&public(server, path));
+    b
+}
+
+fn public(server: &Server, path: &str) -> String {
+    server.url(path).replace("127.0.0.1", "shop.example")
+}
+
+fn router_opens_from_a_public_page() {
+    let server = Server::start(site);
+    let b = at(&server, "/shop", "shop");
+    let page = b.window.active_page();
+    b.type_address(&server.url("/router"));
+    let arrived = wait_until(|| {
+        assert_eq!(b.window.message_text(), None);
+        b.window.tab_titles() == ["sign in"]
+    });
+    assert!(arrived, "{:?}", b.window.tab_titles());
+    b.wait_address(&server.url("/sign-in"));
+    b.wait_site(&server.host());
+    // Once with the public page on screen, and once in a new page.
+    assert_ne!(b.window.active_page(), page);
+    assert_eq!(server.requests("/router").len(), 2);
+    // A local address without a redirect needs no new page.
+    let page = b.window.active_page();
+    b.type_address(&public(&server, "/shop"));
+    b.wait_titles(&["shop"]);
+    b.type_address(&server.url("/other"));
+    b.wait_titles(&["other"]);
+    assert_eq!(b.window.active_page(), page);
+}
+
+fn public_page_gains_nothing_from_it() {
+    let server = Server::start(site);
+    let b = at(&server, "/grab", "grab");
+    b.type_address(&server.url("/router"));
+    b.wait_titles(&["sign in"]);
+    b.wait_address(&server.url("/sign-in"));
+    pump_for(Duration::from_millis(300));
+    assert!(server.requests("/stolen").is_empty(), "{:?}", server.requests("/stolen"));
+    assert!(server.requests("/router").len() <= 3, "{}", server.requests("/router").len());
+}
+
+fn public_address_stays_refused() {
+    let server = Server::start(site);
+    let b = at(&server, "/shop", "shop");
+    let page = b.window.active_page();
+    let away = public(&server, "/away?") + &server.url("/stolen");
+    b.type_address(&away);
+    assert!(wait_until(|| b.window.message_text().is_some()));
+    b.wait_address(&public(&server, "/shop"));
+    pump_for(Duration::from_millis(300));
+    assert_eq!((b.window.active_page(), server.requests("/away").len()), (page, 1));
+    assert!(server.requests("/stolen").is_empty());
+}

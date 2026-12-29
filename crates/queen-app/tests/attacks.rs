@@ -34,6 +34,10 @@ fn main() -> ExitCode {
         ("s05_page_cannot_keep_the_user", page_cannot_keep_the_user),
         ("s05_address_follows_the_page_itself", address_follows_the_page_itself),
         ("s05_refused_address_is_not_shown", refused_address_is_not_shown),
+        ("s10_second_click_answers_nothing", second_click_answers_nothing),
+        ("s10_questions_can_be_stopped", questions_can_be_stopped),
+        ("s11_file_sheet_names_the_site", file_sheet_names_the_site),
+        ("s12_busy_page_is_not_confirmed", busy_page_is_not_confirmed),
         ("s06_download_cannot_write_in_the_window", download_cannot_write_in_the_window),
     ])
 }
@@ -128,7 +132,28 @@ fn site(request: &Request) -> Response {
             "attachment; filename=\"WARNING your Mac is infected, call 555-0100.txt\"",
         ),
         "/file-frame" => Response::html("<title>frame</title><iframe src=/file></iframe>"),
+        "/twice" => Response::html(
+            "<title>twice</title><script>setTimeout(() => {
+               document.title = confirm('harmless?') + ' ' + confirm('pay 1000?') }, 100)</script>",
+        ),
+        // Asks for ever, also after it has loaded itself again.
+        "/nag" => Response::html(
+            "<title>nag</title><script>let n = 0; setInterval(() => {
+               alert('again'); document.title = 'nag ' + ++n; if (n == 5) location.reload() }, 20)
+             </script>",
+        ),
+        "/upload" => Response::html(
+            "<title>upload</title><input type=file onclick=\"document.title = 'open'\"><script>
+               if (location.search) setTimeout(() => location = '/named', 1500)</script>",
+        ),
+        // Shows something, tells nobody what it is, and is busy for a while.
+        "/busy-start" => Response::html(
+            "<title>busy</title><body style='background:red'><h1>Your bank</h1><script>
+               const end = Date.now() + 2500; while (Date.now() < end) {}</script>",
+        ),
         "/slow" => Response::html("<title>slow</title>").after(Duration::from_secs(3)),
+        // Slow enough for the page to get in the way dozens of times.
+        "/slower" => Response::html("<title>slow</title>").after(Duration::from_millis(500)),
         _ => Response::not_found(),
     }
 }
@@ -301,10 +326,10 @@ fn prompt_text_stays_with_its_site() {
     assert_eq!(b.window.dialog().texts(), None);
     b.click_page("button");
     assert_eq!(wait_prompt(&b, "one"), "ONE", "the second site sees text of the first");
-    b.window.dialog().click_ok();
+    b.answer(true);
     // The same page asks again. That is another question, too.
     assert_eq!(wait_prompt(&b, "two"), "TWO");
-    b.window.dialog().click_ok();
+    b.answer(true);
     b.wait_titles(&["ask", "ONE,TWO"]);
 }
 
@@ -318,9 +343,9 @@ fn prompt_shows_its_own_default() {
     // Changes elsewhere in the window must not remove what the user types.
     b.shell.run(queen_app::shell::Command::FocusAddress);
     assert_eq!(b.window.dialog().input().stringValue().to_string(), "typed");
-    b.window.dialog().click_ok();
+    b.answer(true);
     assert_eq!(wait_prompt(&b, "two"), "TWO");
-    b.window.dialog().click_cancel();
+    b.answer(false);
     assert!(wait_until(|| b.window.tab_titles() == ["typed,"]), "{:?}", b.window.tab_titles());
 }
 
@@ -413,7 +438,7 @@ fn stopped_load_is_not_shown() {
 fn page_cannot_keep_the_user() {
     let server = Server::start(site);
     for path in ["/stop", "/hold", "/busy"] {
-        for target in [server.url("/slow"), server.other_site_url("/slow")] {
+        for target in [server.url("/slower"), server.other_site_url("/slower")] {
             let b = Browser::start(&[server.url(path)]);
             b.wait_titles(&[&path[1..]]);
             pump_for(Duration::from_millis(200));
@@ -462,4 +487,91 @@ fn download_cannot_write_in_the_window() {
     let message = wait_for("message", || b.window.message_text());
     assert!(message.contains(&server.host()), "{message}");
     assert!(!message.contains("infected"), "{message}");
+}
+
+fn busy_page_is_not_confirmed() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/named")]);
+    b.wait_site(&server.host());
+    b.type_address(&server.other_site_url("/busy-start"));
+    let seen = std::cell::Cell::new(false);
+    let arrived = wait_until(|| {
+        let text = b.window.site_text();
+        if text == "Site not confirmed" {
+            seen.set(true);
+            assert_eq!(b.window.address_text(), "");
+        }
+        text == format!("Not secure: {}", server.host().replace("127.0.0.1", "localhost"))
+    });
+    assert!(arrived && seen.get(), "arrived {arrived}, warned {}", seen.get());
+    b.wait_address(&server.other_site_url("/busy-start"));
+}
+
+/// Someone double-clicks "OK". The page has put another question under the mouse.
+fn second_click_answers_nothing() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/twice")]);
+    let question = || b.window.dialog().texts().map(|(_, text)| text).unwrap_or_default();
+    assert!(wait_until(|| question() == "harmless?"));
+    b.answer(true);
+    assert!(wait_until(|| {
+        // Clicks as early as possible.
+        b.window.dialog().click_ok();
+        question() == "pay 1000?"
+    }));
+    b.window.dialog().click_ok();
+    pump_for(Duration::from_millis(200));
+    assert_eq!(question(), "pay 1000?", "the second click has answered it");
+    // After a moment the button works.
+    b.answer(true);
+    b.wait_titles(&["true true"]);
+}
+
+fn questions_can_be_stopped() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/nag")]);
+    let mut answered = 0;
+    loop {
+        assert!(wait_until(|| b.window.dialog().is_ready()));
+        if b.window.dialog().click_stop() {
+            break;
+        }
+        b.answer(true);
+        answered += 1;
+        assert!(answered < 6, "there is no way to stop it");
+    }
+    assert!(answered >= 2, "the button came too early");
+    // The page goes on, also after a reload of its own, but the user sees nothing.
+    let loads = server.requests("/nag").len();
+    assert!(wait_until(|| {
+        assert_eq!(b.window.dialog().texts(), None);
+        server.requests("/nag").len() > loads + 1
+    }));
+    // Another site in the same tab may ask.
+    b.type_address(&server.other_site_url("/twice"));
+    assert!(wait_until(|| b.window.dialog().texts().is_some()));
+    // If the user comes back, the first site gets another chance.
+    b.type_address(&server.url("/nag"));
+    let heading = format!("{} says", server.host());
+    assert!(wait_until(|| b.window.dialog().texts().is_some_and(|(h, _)| h == heading)));
+}
+
+fn file_sheet_names_the_site() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/upload?leave")]);
+    b.wait_titles(&["upload"]);
+    b.click_page("input");
+    let message = wait_for("the file sheet", || b.window.file_sheet());
+    assert!(message.contains(&server.host()), "{message:?}");
+    // The page leaves. Its question must not stay behind, over another page.
+    b.wait_titles(&[&server.url("")]);
+    assert!(wait_until(|| b.window.file_sheet().is_none()), "the sheet is still open");
+    // The next one works again, and closes with its tab.
+    b.type_address(&server.url("/upload"));
+    b.wait_titles(&["upload"]);
+    b.click_page("input");
+    wait_for("the next sheet", || b.window.file_sheet());
+    b.shell.run(queen_app::shell::Command::NewTab);
+    b.window.click_tab_close(0);
+    assert!(wait_until(|| b.window.file_sheet().is_none()), "it is open without its page");
 }

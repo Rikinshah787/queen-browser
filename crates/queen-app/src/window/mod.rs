@@ -21,8 +21,8 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSApplication, NSAutoresizingMaskOptions, NSEvent, NSEventModifierFlags, NSEventType,
-    NSModalResponseOK, NSOpenPanel, NSStackView, NSTextField, NSView, NSWindow,
-    NSWindowOrderingMode,
+    NSModalResponseCancel, NSModalResponseOK, NSOpenPanel, NSStackView, NSTextField, NSView,
+    NSWindow, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSSize, NSString};
 use queen_engine::{FileChooserId, Image, PageId};
@@ -68,6 +68,7 @@ pub struct BrowserWindow {
     content: Retained<NSView>,
     dialog: DialogPanel,
     shown: RefCell<ViewModel>,
+    file_sheet: RefCell<Option<Retained<NSOpenPanel>>>,
     commands: Commands,
     mtm: MainThreadMarker,
 }
@@ -113,6 +114,7 @@ impl BrowserWindow {
             content,
             dialog,
             shown: RefCell::default(),
+            file_sheet: RefCell::default(),
             commands,
             mtm,
         })
@@ -177,8 +179,9 @@ impl Window for BrowserWindow {
         }
     }
 
-    fn choose_files(&self, chooser: FileChooserId, multiple: bool, directories: bool) {
+    fn choose_files(&self, chooser: FileChooserId, site: &str, multiple: bool, directories: bool) {
         let panel = NSOpenPanel::openPanel(self.mtm);
+        panel.setMessage(Some(&NSString::from_str(&format!("Choose what to send to {site}"))));
         panel.setAllowsMultipleSelection(multiple);
         panel.setCanChooseDirectories(directories);
         let (chosen, commands) = (panel.clone(), self.commands.clone());
@@ -191,6 +194,15 @@ impl Window for BrowserWindow {
             commands.send(Command::ChooseFiles(chooser, files));
         });
         panel.beginSheetModalForWindow_completionHandler(&self.window, &done);
+        *self.file_sheet.borrow_mut() = Some(panel);
+    }
+
+    fn close_file_chooser(&self) {
+        // The borrow ends first, because this calls the block above.
+        let panel = self.file_sheet.borrow_mut().take();
+        if let Some(panel) = panel.filter(|panel| panel.sheetParent().is_some()) {
+            self.window.endSheet_returnCode(&panel, NSModalResponseCancel);
+        }
     }
 
     fn close(&self) {
@@ -288,6 +300,13 @@ impl BrowserWindow {
     /// A picture of the whole window. It can show a page, so keep it private.
     pub fn picture(&self) -> Option<Image> {
         window_to_png(&self.window)
+    }
+
+    /// What the open file sheet says.
+    pub fn file_sheet(&self) -> Option<String> {
+        let sheet = self.window.attachedSheet()?;
+        let panel = sheet.downcast_ref::<NSOpenPanel>()?;
+        Some(panel.message().to_string())
     }
 
     pub fn tab_contents_fit(&self) -> bool {

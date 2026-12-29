@@ -31,6 +31,7 @@ impl FakeEngine {
     fn finish(&self, page: PageId, address: &str, title: &str) {
         if let Some(state) = self.pages.borrow_mut().get_mut(&page) {
             state.address = WebAddress::parse(address).ok();
+            state.encrypted = address.starts_with("https");
             state.title = Untrusted::new(title.into());
         }
         self.emit(Event::Committed { page });
@@ -63,6 +64,8 @@ impl Engine for FakeEngine {
         let state = PageState {
             session,
             address: None,
+            encrypted: false,
+            unconfirmed: false,
             title: Untrusted::new(String::new()),
             loading: false,
             can_go_back: false,
@@ -129,9 +132,10 @@ impl Window for FakeWindow {
     fn page_closing(&self, _: PageId) {}
     fn focus_address(&self) {}
     fn focus_page(&self, _: PageId) {}
-    fn choose_files(&self, _: FileChooserId, _: bool, _: bool) {
+    fn choose_files(&self, _: FileChooserId, _: &str, _: bool, _: bool) {
         self.choosers.set(self.choosers.get() + 1);
     }
+    fn close_file_chooser(&self) {}
     fn close(&self) {
         self.closed.set(true);
     }
@@ -290,6 +294,7 @@ fn only_the_front_tab_may_ask_for_files() {
         chooser: FileChooserId::from_raw(id),
         multiple: false,
         directories: false,
+        origin: text("https://a.test"),
     };
     s.engine.emit(ask(TWO, 5));
     assert_eq!((s.last_call().as_str(), s.window.choosers.get()), ("files 5 0", 0));
@@ -406,4 +411,43 @@ fn long_hosts_keep_their_end() {
     assert!(site.starts_with('…') && site.ends_with(".evil.test"), "{site}");
     assert_eq!(site.chars().count(), MAX_HOST + 1);
     assert_eq!(site_name(&text("https://a.test:81")), "a.test:81");
+}
+
+#[test]
+fn a_refused_local_redirect_gets_one_new_page() {
+    let s = start(&["https://evil.test/"]);
+    s.engine.finish(ONE, "https://evil.test/", "");
+    let refuse = |page, main_frame| {
+        let address = text("http://127.0.0.1/chosen-by-the-page");
+        let reason = BlockReason::LocalNetwork;
+        s.engine.emit(Event::NavigationBlocked { page, address, main_frame, reason });
+    };
+    let fail = |page| {
+        let error = LoadError { kind: LoadErrorKind::Refused, message: String::new() };
+        s.engine.emit(Event::LoadFailed { page, committed: false, requested: true, error });
+    };
+    s.shell.run(Command::SubmitAddress("http://192.168.1.1/".into()));
+    refuse(ONE, true);
+    assert_eq!(s.view().message, None);
+    fail(ONE);
+    let new = s.view().tabs[0].page;
+    assert!(new != ONE && s.view().tabs.len() == 1);
+    assert_eq!(s.last_call(), format!("open {} http://192.168.1.1/", new.raw()));
+    assert_eq!(s.view().message, None);
+    // Only once.
+    let calls = s.engine.calls.borrow().len();
+    refuse(new, true);
+    fail(new);
+    assert_eq!(s.view().tabs[0].page, new);
+    assert_eq!(s.engine.calls.borrow().len(), calls);
+    assert!(s.view().message.is_some_and(|m| m.contains("your network")));
+
+    // A public address that leads to a local one stays refused.
+    s.engine.finish(new, "https://evil.test/", "");
+    s.shell.run(Command::SubmitAddress("https://b.test/".into()));
+    refuse(new, true);
+    fail(new);
+    assert_eq!(s.view().tabs[0].page, new);
+    assert_eq!(s.last_call(), format!("open {} https://b.test/", new.raw()));
+    assert!(s.view().message.is_some_and(|m| m.contains("your network")));
 }

@@ -5,14 +5,17 @@
 //! Our web view: WKWebView with a shorter right-click menu, which also counts how
 //! often the user clicked or pressed a key.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSEvent, NSMenu, NSUserInterfaceItemIdentification};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+
+use crate::delegate::Delegate;
 
 /// Menu items that would send the selected text to another company, or that do
 /// nothing because we do not support downloads yet.
@@ -29,6 +32,9 @@ pub struct Ivars {
     /// Clicks and key presses so far.
     inputs: Cell<u64>,
     last_input: Cell<Option<Instant>>,
+    /// WebKit itself keeps only a weak reference. A view can live a little longer than
+    /// its page, and without a delegate WebKit would allow it every navigation.
+    delegate: OnceCell<Retained<Delegate>>,
 }
 
 define_class!(
@@ -98,6 +104,16 @@ impl PageView {
     fn count_input(&self) {
         self.ivars().inputs.set(self.ivars().inputs.get() + 1);
         self.ivars().last_input.set(Some(Instant::now()));
+    }
+
+    /// Uses this delegate for as long as the view lives.
+    pub fn set_delegate(&self, delegate: Retained<Delegate>) {
+        let delegate = self.ivars().delegate.get_or_init(|| delegate);
+        // SAFETY: On the main thread. The delegate lives as long as this view.
+        unsafe {
+            self.setNavigationDelegate(Some(ProtocolObject::from_ref(&**delegate)));
+            self.setUIDelegate(Some(ProtocolObject::from_ref(&**delegate)));
+        }
     }
 
     /// The user clicked or pressed a key here a moment ago.

@@ -24,7 +24,8 @@ use crate::frames::Frames;
 use crate::view::PageView;
 
 const MESSAGE_NAME: &str = "queen";
-const OBSERVED: [&str; 5] = ["title", "URL", "loading", "canGoBack", "canGoForward"];
+const OBSERVED: [&str; 6] =
+    ["title", "URL", "loading", "canGoBack", "canGoForward", "hasOnlySecureContent"];
 
 /// A load that the browser itself started.
 #[derive(Clone)]
@@ -44,10 +45,13 @@ pub struct Page {
     pub frames: RefCell<Frames>,
     /// The last new window: how much input there was then, and when it was.
     pub last_window: Cell<Option<(u64, Instant)>>,
+    pub opened_by_page: bool,
     /// The last load that the browser itself started, until it ends.
     pub requested: RefCell<Option<Requested>>,
     /// The last address of the load that is under way. A redirect comes from there.
     pub on_the_way: RefCell<Option<WebAddress>>,
+    /// The document on screen has not answered for a while.
+    pub unconfirmed: Cell<bool>,
     /// How many loads have started.
     pub loads: Cell<u64>,
     /// How many documents have been on screen. Tells old answers from new ones.
@@ -67,6 +71,7 @@ impl Page {
         configuration: &WKWebViewConfiguration,
         world: &WKContentWorld,
         delegate: Retained<Delegate>,
+        opened_by_page: bool,
         mtm: MainThreadMarker,
     ) -> Self {
         // SAFETY: Plain constructors and setters of WebKit's configuration objects, on the
@@ -93,11 +98,9 @@ impl Page {
         };
 
         let view = PageView::new(configuration, mtm);
-        // SAFETY: On the main thread. WebKit keeps weak references to the delegate, which
-        // `Page` owns. The observers are removed in `Drop`, while both objects are alive.
+        view.set_delegate(delegate.clone());
+        // SAFETY: On the main thread. The observers are removed in `Drop`, while both objects are alive.
         unsafe {
-            view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
-            view.setUIDelegate(Some(ProtocolObject::from_ref(&*delegate)));
             view.setAllowsBackForwardNavigationGestures(true);
             view.setAllowsMagnification(true);
             // A preview would load a page outside our tabs.
@@ -117,8 +120,10 @@ impl Page {
             view,
             frames: RefCell::default(),
             last_window: Cell::new(None),
+            opened_by_page,
             requested: RefCell::default(),
             on_the_way: RefCell::default(),
+            unconfirmed: Cell::new(false),
             loads: Cell::new(0),
             commits: Cell::new(0),
             address: RefCell::default(),
@@ -174,28 +179,38 @@ impl Page {
 
     /// How close to the user the one who wants this navigation is. `None` if it is the
     /// user, who may open everything.
+    ///
+    /// WebKit does not tell a redirect of the user's load from a navigation that the page
+    /// on screen starts meanwhile: both name that page as their source. So both get only
+    /// the rights of that page. The window code can load the address again in a new
+    /// page, where nobody else can start anything.
     pub fn reach_of(&self, request: &NavigationRequest) -> Option<Reach> {
-        // The pages in the history were allowed when they were new.
-        if matches!(request.cause, NavigationCause::BackForward | NavigationCause::Reload) {
-            return None;
-        }
         let requested = self.requested.borrow();
-        let by_user = requested.as_ref().filter(|_| request.main_frame);
-        if let Some(address) = by_user.and_then(|requested| requested.address.as_ref())
-            && WebAddress::parse(request.address.raw()).as_ref() == Ok(address)
+        let new = requested.as_ref().filter(|load| request.main_frame && !load.begun);
+        let to = WebAddress::parse(request.address.raw()).ok();
+        // For the history we do not know the address, but it was allowed when it was new.
+        let history =
+            matches!(request.cause, NavigationCause::BackForward | NavigationCause::Reload);
+        if new.is_some_and(|load| load.address.as_ref().map_or(history, |a| to.as_ref() == Some(a)))
         {
             return None;
         }
         let before = self.on_the_way.borrow().as_ref().map(WebAddress::reach);
-        if let Some(before) = before.filter(|_| by_user.is_some()) {
-            // A redirect of the user's load. The page on screen has no part in it.
-            return Some(before);
+        let before = before.filter(|_| request.main_frame);
+        if history {
+            // A page may go back or reload by itself, but the server can then send it
+            // somewhere else.
+            return before;
+        }
+        if request.from.is_none() && self.commits.get() == 0 && !self.opened_by_page {
+            // Nothing is on screen, so this can only be a redirect.
+            return Some(before.unwrap_or(Reach::Public));
         }
         // A document without a site of its own, like one in a sandbox, counts as the page.
         let on_screen = || self.address.borrow().as_ref().map(WebAddress::reach);
         let from = request.from.as_ref().map(WebAddress::reach).or_else(on_screen);
         let from = from.unwrap_or(Reach::Public);
-        Some(before.filter(|_| request.main_frame).map_or(from, |before| from.min(before)))
+        Some(before.map_or(from, |before| from.min(before)))
     }
 
     /// One window for each click or key press. Someone who uses VoiceOver can click
@@ -216,13 +231,12 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        // The delegate stays. It refuses everything for a page that the engine does not know.
         // SAFETY: On the main thread. Each observer was added exactly once in `new`.
         unsafe {
             for key in OBSERVED {
                 self.view.removeObserver_forKeyPath(&self.delegate, &NSString::from_str(key));
             }
-            self.view.setNavigationDelegate(None);
-            self.view.setUIDelegate(None);
             self.view.stopLoading();
             self.scripts.removeAllScriptMessageHandlers();
             self.scripts.removeAllUserScripts();

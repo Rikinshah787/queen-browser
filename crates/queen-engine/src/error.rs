@@ -9,6 +9,15 @@ pub type Result<T, E = EngineError> = std::result::Result<T, E>;
 /// A part of the interface that an engine may not have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feature {
+    /// Scripts that the page cannot see or change.
+    IsolatedScripts,
+    /// Scripts in frames from other sites.
+    CrossSiteFrames,
+    /// Clicking elements inside frames.
+    FramePositions,
+    Screenshots,
+    /// Input that a page cannot tell from that of a person.
+    TrustedInput,
     Downloads,
     /// Input to a page that is not the one on screen.
     BackgroundInput,
@@ -18,6 +27,8 @@ pub enum Feature {
     PageChangeEvents,
     /// Seeing or stopping every request, not only navigations.
     RequestControl,
+    /// Seeing when every request starts and ends.
+    RequestLog,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

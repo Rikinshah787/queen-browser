@@ -29,6 +29,10 @@ pub struct Capabilities {
     pub isolated_scripts: bool,
     /// Scripts can run in frames from other sites.
     pub cross_site_frames: bool,
+    /// Positions of elements in a frame count from the top left of the page, so that
+    /// they can be clicked. If false, they count from the top left of the frame, and only
+    /// elements of the main document can be clicked.
+    pub frame_positions: bool,
     pub screenshots: bool,
     pub trusted_input: bool,
     /// Pages that are not on screen accept input.
@@ -36,6 +40,8 @@ pub struct Capabilities {
     pub downloads: bool,
     pub page_change_events: bool,
     pub request_control: RequestControl,
+    /// Every request can be seen when it starts and ends, and saved as a log.
+    pub request_log: bool,
     /// Developer tools can be opened. Always false in release builds.
     pub developer_tools: bool,
 }
