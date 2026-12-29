@@ -38,6 +38,8 @@ pub enum Command {
     NewPrivateTab,
     /// Opens the tab again that the user closed last.
     ReopenTab,
+    /// Another program wants to show this page.
+    OpenLink(WebAddress),
     CloseTab(PageId),
     CloseActiveTab,
     SelectTab(PageId),
@@ -255,6 +257,17 @@ impl Shell {
                 if let Some((index, address)) = closed
                     && let Some(page) = self.open_tab(index, false)
                 {
+                    self.navigate(page, address);
+                    self.select(|tabs| tabs.select(page));
+                }
+            }
+            Command::OpenLink(address) => {
+                // In the tab on screen if it is still empty, but never in a private one.
+                let state = self.state.borrow();
+                let empty = |tab: &&Tab| tab.blank && !tab.private && tab.requested.is_none();
+                let empty = state.tabs.active().filter(empty).map(|tab| tab.page);
+                drop(state);
+                if let Some(page) = empty.or_else(|| self.open_tab(usize::MAX, false)) {
                     self.navigate(page, address);
                     self.select(|tabs| tabs.select(page));
                 }
@@ -613,11 +626,14 @@ impl Shell {
     }
 
     fn navigate(&self, page: PageId, address: WebAddress) {
-        let result = self.engine.navigate(page, &address);
+        // The engine needs a second for a new list of trackers. Until then nothing stops them.
+        let waits = self.engine.blocks_trackers().is_none();
+        let result = if waits { Ok(()) } else { self.engine.navigate(page, &address) };
         self.with_tab(page, |tab| {
             tab.message = None;
             tab.requested = Some(address);
             tab.requested_by_user = true;
+            tab.waits = waits;
         });
         self.report(page, result);
     }

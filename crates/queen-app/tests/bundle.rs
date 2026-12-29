@@ -30,6 +30,7 @@ struct App {
 impl App {
     fn build() -> Self {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = root.canonicalize().expect("the folder of the source code");
         let id = format!("local.queen.browser.test{}", std::process::id());
         let out = root.join("target/test-bundle");
         let output = Command::new(root.join("scripts/bundle.sh"))
@@ -172,6 +173,9 @@ fn site(request: &Request) -> Response {
              }})()</script>"
         ))
         .with_header("Set-Cookie", &format!("m={MARK}; Max-Age=9999")),
+        "/tracked" => {
+            Response::html("<img src='http://google-analytics.com/x' onerror=\"fetch('/end')\">")
+        }
         "/cached" => Response::html(MARK).with_header("Cache-Control", "max-age=9999"),
         "/read" => Response::html(
             "<title>read</title><script>(async () => {
@@ -180,7 +184,7 @@ fn site(request: &Request) -> Response {
                fetch('/found?' + [localStorage.getItem('m'), databases, cached].join());
              })()</script>",
         ),
-        "/stored" | "/found" => Response::html("ok"),
+        "/stored" | "/found" | "/end" => Response::html("ok"),
         _ => Response::not_found(),
     }
 }
@@ -221,6 +225,43 @@ fn release_app() {
         assert_eq!(output.status.code(), Some(2), "{arg}");
         assert!(!output.stderr.is_empty() && output.stdout.is_empty(), "{arg}");
     }
+
+    println!("the first page at the first start asks for no tracker");
+    let list = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lists/trackers.txt");
+    let list = fs::read_to_string(list).expect("list");
+    assert!(list.lines().any(|name| name == "google-analytics.com"));
+    let proxy = format!("--proxy={}", server.host());
+    let running = app.open(&["--temporary-session", &proxy, "http://shop.example/tracked"]);
+    wait_request(&server, "/end", 0);
+    let hosts = server.proxied_hosts();
+    assert!(
+        hosts.contains("shop.example:80") && !hosts.contains("google-analytics.com:80"),
+        "{hosts:?}"
+    );
+    running.quit();
+
+    println!("pages without a window are not hidden");
+    let output = Command::new(&app.exe)
+        .args(["--headless", "--script=return document.visibilityState", &server.url("/read")])
+        .output()
+        .expect("start");
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(r#""result":"visible""#), "{text}");
+
+    println!("a link of another program starts the browser, or opens in the one that runs");
+    let bundle = app.exe.ancestors().nth(3).expect("the app");
+    for number in 0..2 {
+        let mut open = Command::new("/usr/bin/open");
+        open.arg("-a").arg(bundle).arg(server.url("/read"));
+        let status = open.args(["--args", "--temporary-session"]).status().expect("open");
+        assert!(status.success());
+        wait_request(&server, "/found", number);
+    }
+    let running = Command::new("/usr/bin/pgrep").arg("-f").arg(&app.exe).output().expect("pgrep");
+    let running = String::from_utf8_lossy(&running.stdout).trim().to_owned();
+    assert!(running.parse::<u32>().is_ok(), "not one program, but {running:?}");
+    let asked = Command::new("/bin/kill").args(["-TERM", &running]).status().expect("kill");
+    assert!(asked.success());
 
     println!("a temporary session leaves nothing behind");
     let temporary = ["--temporary-session", "--window-size=1440,900"];

@@ -250,7 +250,7 @@ pub fn trackers_are_blocked() {
     let b = Bench::new();
     assert!(b.engine.wait_for_trackers(), "there is no list");
     assert_eq!(b.engine.blocks_trackers(), Some(true));
-    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    send_everything_to(&server, &b.engine);
     let wait_for_end = |n| {
         let end = [format!("end{n}.example")];
         assert!(wait_until(|| asked(&server, &end) == 1), "page {n}");

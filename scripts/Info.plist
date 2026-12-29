@@ -25,6 +25,19 @@
 	<string>AppIcon</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<!-- So that the user can choose it as the default browser. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Web address</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+		</dict>
+	</array>
 	<!-- macOS marks every file that we save, and checks a program before it first runs. -->
 	<key>LSFileQuarantineEnabled</key>
 	<true/>

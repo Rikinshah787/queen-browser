@@ -255,7 +255,7 @@ pub fn a_download_cannot_reach_the_local_network() {
         _ => Response::html("text"),
     });
     let f = Folder::new();
-    send_everything_to(&server, &f.bench.engine.view(f.bench.page).expect("view"));
+    send_everything_to(&server, &f.bench.engine);
     f.bench.open("http://shop.example/");
     for id in ["#away", "#direct"] {
         f.bench.events.borrow_mut().clear();

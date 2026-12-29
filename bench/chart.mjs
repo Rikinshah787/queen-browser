@@ -54,7 +54,8 @@ const panel = ({ title, unit, better, words, rows }) => {
   return `<section><h2>${html(title)}</h2><p>${unit}, ${better} is better</p>${rows.map(line).join('')}<footer>${html(words)}.</footer></section>`;
 };
 const runs = Math.min(...drawn.flatMap(({ rows }) => rows.map((row) => row.n)));
-const [width, height] = drawn.length > 2 ? [1600, 1080] : [1600, 660];
+// Three panels in a row, and the last place is for the note.
+const [width, height] = [1600, 240 + 420 * Math.ceil((drawn.length + 1) / 3)];
 const note = `<section class="note"><h2>How we measured</h2><p>Middle value of at least ${runs} valid runs, in random order. The thin line goes from the lowest to the highest run. A gap that is not larger than this spread is a tie.</p>
   <p>${html(where)}. Measured by us, not yet repeated by anyone else.</p><p>Script and raw data:<br>github.com/Rikinshah787/queen-browser</p></section>`;
 const page = `<!doctype html><meta charset="utf-8"><title>Results</title><style>

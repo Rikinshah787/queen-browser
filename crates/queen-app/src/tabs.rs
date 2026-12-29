@@ -51,6 +51,8 @@ pub struct Tab {
     pub blank: bool,
     /// A tab of the last time, which loads when the user looks at it.
     pub asleep: bool,
+    /// It loads as soon as the engine can block trackers.
+    pub waits: bool,
     /// The last address that was on screen, for opening this tab again.
     pub last: Option<WebAddress>,
     /// The page on screen is in the history.
@@ -86,6 +88,7 @@ impl Tab {
             private: false,
             blank: opener.is_none(),
             asleep: false,
+            waits: false,
             last: None,
             visited: false,
             counted: 0,

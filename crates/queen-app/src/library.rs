@@ -76,6 +76,11 @@ impl Library {
         Ok(())
     }
 
+    /// The pages that were visited last, the newest first.
+    pub fn recent(&self, max: usize) -> Vec<Entry> {
+        self.history.iter().rev().take(max).cloned().collect()
+    }
+
     pub fn clear_history(&mut self) -> io::Result<()> {
         self.history.clear();
         self.write("history", &[])

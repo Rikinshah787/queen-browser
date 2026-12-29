@@ -10,12 +10,12 @@ mod support;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use objc2::MainThreadOnly;
-use objc2_app_kit::{NSEventModifierFlags, NSScreen, NSView, NSWindowButton};
+use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSScreen, NSView, NSWindowButton};
 use objc2_foundation::{NSIntersectionRect, NSPoint, NSRect, NSSize, NSString};
 use queen_app::shell::{Command, Message, Site, ViewModel, Window};
 use queen_app::tabs::Find;
-use queen_app::window::ToolbarButton;
+use queen_app::window::{Commands, ToolbarButton, install_menu};
 use queen_testkit::{Request, Response, Server, pump_for, wait_for, wait_until};
 use support::{Browser, Folder, run};
 
@@ -44,6 +44,7 @@ fn main() -> ExitCode {
         ("new_tab_shows_the_start_view", new_tab_shows_the_start_view),
         ("suggestions_while_typing", suggestions_while_typing),
         ("bookmarks_in_a_new_tab", bookmarks_in_a_new_tab),
+        ("history_menu_opens_the_last_pages", history_menu_opens_the_last_pages),
         ("frames_of_other_sites_cannot_ask", frames_of_other_sites_cannot_ask),
         ("window_opens_on_a_screen", window_opens_on_a_screen),
         ("control_tab_switches_tabs", control_tab_switches_tabs),
@@ -581,6 +582,26 @@ fn bookmarks_in_a_new_tab() {
     assert!(b.press("d"));
     assert!(b.press("t"));
     assert!(start.bookmarks().is_empty());
+}
+
+fn history_menu_opens_the_last_pages() {
+    let (server, folder) = (Server::start(site), Folder::new("menu"));
+    let mtm = MainThreadMarker::new().expect("main thread");
+    install_menu(&Commands::default(), mtm);
+    let b = Browser::start_in(Some(&folder.0), &[server.url("/a")], (1000.0, 700.0));
+    b.wait_titles(&["A"]);
+    b.type_address(&server.url("/b"));
+    b.wait_titles(&["B"]);
+    let bar = NSApplication::sharedApplication(mtm).mainMenu().expect("menu bar");
+    let menu = bar.itemWithTitle(&NSString::from_str("History")).and_then(|item| item.submenu());
+    let menu = menu.expect("menu");
+    let titles = || menu.itemArray().iter().map(|i| i.title().to_string()).collect::<Vec<_>>();
+    let all = ["Back", "Forward", "", "B", "A", "", "Clear History…"];
+    assert!(wait_until(|| titles() == all), "{:?}", titles());
+    menu.performActionForItemAtIndex(4);
+    b.wait_address(&server.url("/a"));
+    b.shell.run(Command::NewPrivateTab);
+    assert_eq!(titles(), ["Back", "Forward", "", "Clear History…"]);
 }
 
 /// The user could be in the middle of a password for the page around the frame.

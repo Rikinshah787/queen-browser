@@ -109,21 +109,30 @@ impl Browser {
         self.window.native().sendEvent(&self.key(code, text, NSEventModifierFlags::empty()));
     }
 
-    /// Clicks in the middle of one of our own views, like a person with a mouse.
-    pub fn click_view(&self, view: &NSView) {
+    /// Something that the mouse does in the middle of a view.
+    pub fn mouse(
+        &self,
+        kind: NSEventType,
+        flags: NSEventModifierFlags,
+        view: &NSView,
+    ) -> objc2::rc::Retained<NSEvent> {
         let area = view.convertRect_toView(view.bounds(), None);
         let middle = NSPoint::new(
             area.origin.x + area.size.width / 2.0,
             area.origin.y + area.size.height / 2.0,
         );
-        let window = self.window.native();
-        let event = |kind| {
-            NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
-                kind, middle, NSEventModifierFlags::empty(), 0.0, window.windowNumber(), None, 0, 1, 1.0,
-            )
-            .expect("mouse event")
-        };
+        let window = self.window.native().windowNumber();
+        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            kind, middle, flags, 0.0, window, None, 0, 1, 1.0,
+        )
+        .expect("mouse event")
+    }
+
+    /// Clicks in the middle of one of our own views, like a person with a mouse.
+    pub fn click_view(&self, view: &NSView) {
+        let event = |kind| self.mouse(kind, NSEventModifierFlags::empty(), view);
         // A button waits for the end of the click, so the end must be there before the start.
+        let window = self.window.native();
         let app = NSApplication::sharedApplication(window.mtm());
         app.postEvent_atStart(&event(NSEventType::LeftMouseUp), true);
         window.sendEvent(&event(NSEventType::LeftMouseDown));

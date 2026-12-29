@@ -23,6 +23,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
+      # Without it there is no release: the finished app on a Mac that has never seen it.
+      - run: cargo test --release --locked --package queen-app --test bundle -- --ignored --nocapture
       - run: scripts/bundle.sh
       - run: |
           ditto -c -k --keepParent "target/bundle/Queen Browser.app" Queen-Browser.zip

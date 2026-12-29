@@ -83,6 +83,7 @@ fn main() -> ExitCode {
         ("07_user_can_reach_local_network", user_can_reach_local_network),
         ("07_page_cannot_use_the_users_load", page_cannot_use_the_users_load),
         ("07_allowed_navigations_arrive", allowed_navigations_arrive),
+        ("07_only_this_mac_goes_around_the_proxy", only_this_mac_goes_around_the_proxy),
         ("07_calls_are_off", protection::calls_are_off),
         ("07_calls_where_the_user_wants_them", protection::calls_work_where_the_user_wants_them),
         ("07_trackers_are_blocked", protection::trackers_are_blocked),
@@ -554,7 +555,7 @@ fn push_state_changes_address() {
 fn encrypted_means_everything_is() {
     let (server, b) = (Server::start(site), Bench::new());
     let view = b.engine.view(b.page).expect("view");
-    send_everything_to(&server, &view);
+    send_everything_to(&server, &b.engine);
     let named = server.url("/image").replace("127.0.0.1", "images.example");
     let number = server.url("/image").replace("127.0.0.1", "8.8.8.8");
     let parts = format!(
@@ -1065,6 +1066,7 @@ fn local_network_site(r: &Request) -> Response {
              <a id=name href='http://localhost:{port}/local?name'>x</a>
              <a id=lan href='http://192.168.1.1:{port}/local?lan'>x</a>
              <a id=window target=_blank href='{local}?window'>x</a>
+             <a id=early target=_blank rel=opener href='/early'>x</a>
              <a id=redirect href='/away?{local}?redirect'>x</a>
              <a id=good href='http://other.example:{port}/fine'>x</a>
              <form method=post action='{local}?form'><button id=form>x</button></form>"
@@ -1100,6 +1102,11 @@ fn local_network_site(r: &Request) -> Response {
             if first { Response::html(page) } else { Response::redirect(&format!("{local}?again")) }
                 .with_header("Cache-Control", "no-store")
         }
+        // It still loads when it goes to a public site, and that one leads back to this Mac.
+        "/early" => Response::html(format!(
+            "<script>location = 'http://other.example:{port}/away?{local}?early'</script>"
+        ))
+        .with_rest(Duration::from_millis(600), "more"),
         "/slow-local" => {
             Response::html("<title>slow local</title>").after(Duration::from_millis(600))
         }
@@ -1113,7 +1120,7 @@ fn local_network_site(r: &Request) -> Response {
 
 fn public_site_cannot_reach_local_network() {
     let (server, b) = (Server::start(local_network_site), Bench::new());
-    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    send_everything_to(&server, &b.engine);
     let public = |path: &str| server.url(path).replace("127.0.0.1", "shop.example");
     let blocked = |main: bool| {
         move |e: &Event| {
@@ -1163,7 +1170,7 @@ fn public_site_cannot_reach_local_network() {
 /// more rights than before.
 fn page_cannot_use_the_users_load() {
     let (server, b) = (Server::start(local_network_site), Bench::new());
-    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    send_everything_to(&server, &b.engine);
     let grab = server.url("/grab").replace("127.0.0.1", "shop.example");
     for address in
         [server.url("/slow-local"), server.url(&format!("/slow-away?{}", server.url("/fine")))]
@@ -1188,7 +1195,7 @@ fn page_cannot_use_the_users_load() {
 /// The block list has its own patterns, so they must agree with `WebAddress::reach`.
 fn scripts_cannot_reach_any_local_address() {
     let (server, b) = (Server::start(local_network_site), Bench::new());
-    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    send_everything_to(&server, &b.engine);
     b.open("http://shop.example/fine");
     let hosts = [
         "10.1.2.3",
@@ -1249,7 +1256,7 @@ fn scripts_cannot_reach_any_local_address() {
 
 fn user_can_reach_local_network() {
     let (server, b) = (Server::start(local_network_site), Bench::new());
-    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    send_everything_to(&server, &b.engine);
     let public = |path: &str| server.url(path).replace("127.0.0.1", "shop.example");
     // If the local server redirects, that works in a new page. While a public page is on
     // screen it is refused, because it could just as well be that page. The window then
@@ -1279,6 +1286,43 @@ fn user_can_reach_local_network() {
     b.start(b.page, &(public("/away?") + &server.url("/local")));
     b.wait_event("refusal", |e| matches!(e, Event::LoadFailed { requested: true, .. }));
     assert_eq!(server.requests("/local").len(), before);
+    // Nor may one that a local page opens. A window with an opener stays in the same process.
+    b.open(&server.url("/start"));
+    b.events.borrow_mut().clear();
+    b.click("#early");
+    b.wait_event("refusal", |e| matches!(e, Event::NavigationBlocked { main_frame: true, .. }));
+    assert_eq!(server.requests("/local").len(), before);
+}
+
+/// macOS sends only `localhost` and `127.0.0.1` around a proxy, like other browsers do.
+fn only_this_mac_goes_around_the_proxy() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let ended = |page| {
+        let end = |e: &Event| match e {
+            Event::LoadFinished { page: p } | Event::LoadFailed { page: p, .. } => *p == page,
+            _ => false,
+        };
+        matches!(b.wait_event("end", end), Event::LoadFinished { .. })
+    };
+    // Another name of this Mac. The server answers to it also without a proxy.
+    let named = server.url("/b").replace("127.0.0.1", "one.localhost");
+    b.open(&named);
+    // One session was open before, and one opens later.
+    send_everything_to(&server, &b.engine);
+    let session = b.engine.open_session(SessionKind::Temporary).expect("session");
+    let later = b.engine.open_page(session).expect("page");
+    for (page, host) in [(b.page, "one.example"), (later, "two.example"), (later, "nas")] {
+        b.start(page, &format!("http://{host}/a"));
+        assert!(ended(page) && server.proxied_hosts().contains(&format!("{host}:80")), "{host}");
+    }
+    // Nobody answers on this port, and then nothing loads.
+    assert!(b.engine.use_proxy("127.0.0.1", 1111));
+    let before = server.requests("/b").len();
+    for page in [b.page, later] {
+        b.start(page, &named);
+        assert!(!ended(page));
+    }
+    assert_eq!(server.requests("/b").len(), before);
 }
 
 /// We answer WebKit with a private value, so that links do not open other apps. This

@@ -4,7 +4,6 @@
 
 //! Private and unusual calls that only the tests need.
 
-use std::ffi::{CString, c_char, c_void};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
@@ -12,36 +11,16 @@ use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::NSView;
-use objc2_foundation::{NSArray, NSString, NSURL, NSURLRequest};
+use objc2_foundation::{NSString, NSURL, NSURLRequest};
+use queen_engine_webkit::WebKitEngine;
 use queen_testkit::Server;
 
-#[link(name = "Network", kind = "framework")]
-unsafe extern "C" {
-    fn nw_endpoint_create_host(host: *const c_char, port: *const c_char) -> *mut AnyObject;
-    fn nw_proxy_config_create_http_connect(
-        proxy: *mut AnyObject,
-        tls: *mut c_void,
-    ) -> *mut AnyObject;
-}
-
-/// Sends all requests of this page's session to `server`, whatever host they name. So
-/// a test can have a public site without the internet.
-pub fn send_everything_to(server: &Server, view: &NSView) {
+/// Sends all requests to `server`, whatever host they name. So a test can have a public site
+/// without the internet.
+pub fn send_everything_to(server: &Server, engine: &WebKitEngine) {
     let host = server.host();
     let (host, port) = host.split_once(':').expect("port");
-    let (host, port) = (CString::new(host).expect("host"), CString::new(port).expect("port"));
-    // SAFETY: Both functions return a new object that we own, and these objects may be in an
-    // `NSArray`. The view is a `WKWebView`, on the main thread.
-    unsafe {
-        let endpoint = Retained::from_raw(nw_endpoint_create_host(host.as_ptr(), port.as_ptr()));
-        let endpoint = Retained::into_raw(endpoint.expect("endpoint"));
-        let proxy = nw_proxy_config_create_http_connect(endpoint, std::ptr::null_mut());
-        drop(Retained::from_raw(endpoint));
-        let proxies = NSArray::from_retained_slice(&[Retained::from_raw(proxy).expect("proxy")]);
-        let configuration: Retained<AnyObject> = msg_send![view, configuration];
-        let store: Retained<AnyObject> = msg_send![&*configuration, websiteDataStore];
-        let _: () = msg_send![&*store, setProxyConfigurations: &*proxies];
-    }
+    assert!(engine.use_proxy(host, port.parse().expect("port")));
 }
 
 /// Shows a page as if `address` had sent it, also an `https` one.

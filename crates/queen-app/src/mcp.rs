@@ -120,7 +120,7 @@ struct Server {
 }
 
 pub fn start(options: Options, mtm: MainThreadMarker) -> Result<(), String> {
-    let engine = Rc::new(WebKitEngine::new(mtm));
+    let engine = options.engine(mtm)?;
     engine.wait_for_trackers();
     let session = engine.open_session(SessionKind::Temporary).map_err(|e| e.to_string())?;
     let (width, height) = options.window_size.unwrap_or((1280.0, 800.0));

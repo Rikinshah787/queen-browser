@@ -28,8 +28,10 @@ use serde_json::{Value, json};
 use crate::cli::Options;
 
 const LIMIT: Duration = Duration::from_secs(30);
-/// A page that sends the user on with a script does it a moment after it has loaded.
-const SETTLE: &str = "await new Promise((done) => setTimeout(done, 20))";
+/// A page that sends the user on with a script does it a moment after it has loaded. The
+/// engine knows of it before this script ends.
+const SETTLE: &str =
+    "for (const ms of [5, 0, 0]) await new Promise((done) => setTimeout(done, ms))";
 const TEXT: &str = "return document.body?.innerText ?? ''";
 
 struct Job {
@@ -38,6 +40,8 @@ struct Job {
     start: Instant,
     /// The page was opened for this address and has shown nothing else.
     fresh: bool,
+    /// The page wanted to go on, but could not. So it is the one to read.
+    last: bool,
     step: Step,
 }
 
@@ -67,7 +71,7 @@ pub fn start(options: Options, mtm: MainThreadMarker) -> Result<(), String> {
     if let Some(folder) = &options.pictures {
         std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     }
-    let engine = Rc::new(WebKitEngine::new(mtm));
+    let engine = options.engine(mtm)?;
     // Only the first run on a Mac waits here. Without this, no run would finish the list.
     engine.wait_for_trackers();
     let session = engine.open_session(SessionKind::Temporary).map_err(|e| e.to_string())?;
@@ -117,7 +121,8 @@ impl Headless {
             Some(old) => (old, WebAddress::blank(), Step::Clearing),
             None => (self.new_page(), address.clone(), Step::Loading),
         };
-        let job = Job { number, address, start: Instant::now(), fresh: old.is_none(), step };
+        let (start, fresh) = (Instant::now(), old.is_none());
+        let job = Job { number, address, start, fresh, last: false, step };
         self.open.borrow_mut().insert(page, job);
         if let Err(error) = self.engine.navigate(page, &first) {
             return self.done(page, Err(error.to_string()));
@@ -166,8 +171,14 @@ impl Headless {
             Event::LoadFailed { requested: true, error, .. } => {
                 self.done(page, Err(format!("{:?}: {}", error.kind, error.message)));
             }
-            // The page wanted to go on, but could not. So it is the one to read.
-            Event::LoadFailed { .. } => self.settle(page),
+            Event::LoadFailed { committed, .. } => {
+                if let Some(job) = self.open.borrow_mut().get_mut(&page)
+                    && job.step != Step::Clearing
+                {
+                    (job.step, job.last) = (Step::Reading, !committed);
+                }
+                self.read(page);
+            }
             Event::PageCrashed { .. } => self.done(page, Err("the page stopped working".into())),
             // Nobody is there to answer.
             Event::DialogOpened { dialog, .. } => {
@@ -185,10 +196,10 @@ impl Headless {
 
     /// The main document, unless the page goes on to another one. Then that one is read.
     fn document(&self, page: PageId) -> Option<FrameId> {
-        let state = self.engine.page_state(page).ok().filter(|state| !state.loading)?;
-        state
-            .main_frame
-            .filter(|_| self.open.borrow().get(&page).is_some_and(|job| job.step == Step::Reading))
+        let state = self.engine.page_state(page).ok()?;
+        let open = self.open.borrow();
+        let job = open.get(&page).filter(|job| job.step == Step::Reading)?;
+        state.main_frame.filter(|_| job.last || !state.loading)
     }
 
     fn number(&self, page: PageId) -> Option<usize> {
@@ -209,6 +220,7 @@ impl Headless {
             // A late answer of the last site must not count for the next one.
             _ if this.number(page) != number => {}
             // The page went on to another one, which will finish as well.
+            _ if this.document(page).is_none() => {}
             Err(EngineError::StaleFrame) => {}
             Err(error) => this.done(page, Err(error.to_string())),
             Ok(json) => {

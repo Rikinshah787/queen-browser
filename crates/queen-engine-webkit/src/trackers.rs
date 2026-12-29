@@ -122,9 +122,9 @@ fn start(mtm: MainThreadMarker) -> Result<State, String> {
     if let Ok(list) = block::wait(|then| list.look_up(then)) {
         return Ok(State::Ready(list));
     }
-    // WebKit reads the rules on this thread, and needs a tenth of a second. The first page
-    // comes first.
-    after(Duration::from_secs(1), move || {
+    // WebKit reads the rules on this thread, and needs a tenth of a second. The window comes
+    // first, and pages wait.
+    after(Duration::ZERO, move || {
         let rule = |name: &&str| RULE.replace("NAME", &name.replace('.', r"\\."));
         let rules = format!("[{}]", NAMES.iter().map(rule).collect::<Vec<_>>().join(","));
         list.compile(&rules, Box::new(compiled));

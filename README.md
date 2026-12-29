@@ -21,7 +21,7 @@
 
 **Made for your AI tools, too.** Claude Code and other tools can [use the browser](docs/mcp.md) with the same rules. Scripts can read pages [without a window](docs/launch-options.md).
 
-**And what a browser needs:** private tabs, bookmarks, history that stays on your Mac, suggestions while you type, search in the page, full screen, zoom, print, downloads.
+**And what a browser needs:** private tabs, bookmarks, history that stays on your Mac, suggestions while you type, search in the page, full screen, zoom, print, downloads. It can be your default browser.
 
 ## Get it
 
@@ -30,9 +30,11 @@ You need a Mac with macOS 27 or later.
 **Download** (1.9 MB). GitHub builds this app from the code in this repository. Apple has not checked it, because we have no developer account yet.
 
 ```sh
-curl -LO https://github.com/Rikinshah787/queen-browser/releases/download/v0.2.0/Queen-Browser.zip
+curl -LO https://github.com/Rikinshah787/queen-browser/releases/download/v0.3.0/Queen-Browser.zip
 ditto -xk Queen-Browser.zip . && open "Queen Browser.app"
 ```
+
+To open links from other apps in it, move the app to your Applications folder first. Then choose Queen Browser → Set as Default Browser…
 
 **Or build it yourself** with the Xcode Command Line Tools and [Rust](https://rustup.rs) 1.100 or later:
 
@@ -49,15 +51,15 @@ The app has only 3 MB, because the engine is already a part of macOS.
 
 | | Queen | System WebKit | Brave | Chrome | |
 |---|---|---|---|---|---|
-| Start and show a page, ms, lower is better | **257** | 232 | 409 | 441 | Beats Brave. Tie with System WebKit and Chrome |
+| Start and show a page, ms, lower is better | **264** | 237 | 388 | 412 | Beats Chrome. Tie with System WebKit and Brave |
 | Memory with one page, MiB, lower is better | **98** | 85.5 | 186 | 279 | Beats Brave and Chrome. Loses to System WebKit |
 | Memory with ten tabs, MiB, lower is better | **841** | 819 | 622 | 840 | Tie with Chrome. Loses to System WebKit and Brave |
-| Read 1 page without a window, ms, lower is better | **213** | – | 312 | 315 | Beats Brave and Chrome |
-| Read 100 pages without a window, ms, lower is better | **1,076** | – | 963 | 836 | Loses to Brave and Chrome |
+| Read 1 page without a window, ms, lower is better | **216** | – | 332 | 325 | Beats Brave and Chrome |
+| Read 100 pages without a window, ms, lower is better | **686** | – | 999 | 888 | Beats Brave and Chrome |
 | Speedometer 3.1, web apps, points, higher is better | **55.8** | 56.2 | 59.7 | 63.1 | Tie with System WebKit. Loses to Brave and Chrome |
 | JetStream 3.0, heavy scripts, points, higher is better | **487** | 482 | 469 | 469 | Beats Brave and Chrome. Tie with System WebKit |
 
-Measured on one Mac (Apple M5, 24 GB, macOS 27.3) with Chrome 159, Brave 159 and Queen 0.2.0. Middle value of at least 5 valid runs in random order. "System WebKit" is an empty window with the engine of macOS, not Safari. A gap that is not larger than the spread of the runs counts as a tie.
+Measured on one Mac (Apple M5, 24 GB, macOS 27.3) with Chrome 159, Brave 159 and Queen 0.2.0 (the start and reading without a window: 0.3.0). Middle value of at least 5 valid runs in random order. "System WebKit" is an empty window with the engine of macOS, not Safari. A gap that is not larger than the spread of the runs counts as a tie.
 
 We measured this ourselves, and nobody outside the project has repeated it yet. Please do: here are the [script](bench/README.md) and the [raw data](bench/results), also for the tests that we lose.
 

@@ -164,6 +164,7 @@
         <li>Hides your address from video call connections until you allow them</li>
         <li>Keeps websites out of your home network, with some <a href="https://github.com/Rikinshah787/queen-browser/blob/main/docs/architecture.md">known gaps</a></li>
         <li>Private tabs, bookmarks, search in the page, full screen, zoom, print, downloads</li>
+        <li>Opens links from other apps, if you make it your default browser</li>
         <li>History and suggestions that stay on your Mac</li>
         <li>Works for <a href="https://github.com/Rikinshah787/queen-browser/blob/main/docs/mcp.md">Claude Code and other AI tools</a>, and without a window for scripts</li>
         <li>About 3 MB, because the engine is already in macOS</li>
@@ -183,17 +184,17 @@
 
   <section id="benchmarks">
     <h2>Measured, not promised</h2>
-    <p>Measured on one Mac (Apple M5, 24 GB, macOS 27.3) with Chrome 159, Brave 159 and Queen 0.2.0. Middle value of at least 5 valid runs in random order. “System WebKit” is an empty window with the engine of macOS, not Safari.</p>
+    <p>Measured on one Mac (Apple M5, 24 GB, macOS 27.3) with Chrome 159, Brave 159 and Queen 0.2.0 (the start and reading without a window: 0.3.0). Middle value of at least 5 valid runs in random order. “System WebKit” is an empty window with the engine of macOS, not Safari.</p>
     <div class="charts">
     <div class="chart">
       <h3>Start and show a page <span>milliseconds, lower is better</span></h3>
       <dl>
-        <dt>System WebKit</dt><dd><i style="--part:0.527"></i>232</dd>
-        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.583"></i>257</dd>
-        <dt>Brave</dt><dd><i style="--part:0.927"></i>409</dd>
-        <dt>Chrome</dt><dd><i style="--part:1.000"></i>441</dd>
+        <dt>System WebKit</dt><dd><i style="--part:0.575"></i>237</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.641"></i>264</dd>
+        <dt>Brave</dt><dd><i style="--part:0.942"></i>388</dd>
+        <dt>Chrome</dt><dd><i style="--part:1.000"></i>412</dd>
       </dl>
-      <p>Beats Brave. Tie with System WebKit and Chrome.</p>
+      <p>Beats Chrome. Tie with System WebKit and Brave.</p>
     </div>
     <div class="chart">
       <h3>Memory with one page <span>MiB, lower is better</span></h3>
@@ -218,20 +219,20 @@
     <div class="chart">
       <h3>Read 1 page without a window <span>milliseconds, lower is better</span></h3>
       <dl>
-        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.676"></i>213</dd>
-        <dt>Brave</dt><dd><i style="--part:0.989"></i>312</dd>
-        <dt>Chrome</dt><dd><i style="--part:1.000"></i>315</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.650"></i>216</dd>
+        <dt>Chrome</dt><dd><i style="--part:0.980"></i>325</dd>
+        <dt>Brave</dt><dd><i style="--part:1.000"></i>332</dd>
       </dl>
       <p>Beats Brave and Chrome.</p>
     </div>
     <div class="chart">
       <h3>Read 100 pages without a window <span>milliseconds, lower is better</span></h3>
       <dl>
-        <dt>Chrome</dt><dd><i style="--part:0.776"></i>836</dd>
-        <dt>Brave</dt><dd><i style="--part:0.895"></i>963</dd>
-        <dt class="us">Queen</dt><dd class="us"><i style="--part:1.000"></i>1,076</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.687"></i>686</dd>
+        <dt>Chrome</dt><dd><i style="--part:0.889"></i>888</dd>
+        <dt>Brave</dt><dd><i style="--part:1.000"></i>999</dd>
       </dl>
-      <p>Loses to Brave and Chrome.</p>
+      <p>Beats Brave and Chrome.</p>
     </div>
     <div class="chart">
       <h3>Speedometer 3.1, web apps <span>points, higher is better</span></h3>
@@ -260,7 +261,7 @@
   <section id="get">
     <h2>Get the early version</h2>
     <p>You need a Mac with macOS 27. GitHub builds this app from the public code. Apple has not checked it, because we have no developer account yet.</p>
-    <pre tabindex="0"><code>curl -LO https://github.com/Rikinshah787/queen-browser/releases/download/v0.2.0/Queen-Browser.zip
+    <pre tabindex="0"><code>curl -LO https://github.com/Rikinshah787/queen-browser/releases/download/v0.3.0/Queen-Browser.zip
 ditto -xk Queen-Browser.zip . &amp;&amp; open "Queen Browser.app"</code></pre>
     <p>Or build it yourself, with the Xcode Command Line Tools and <a href="https://rustup.rs">Rust</a> 1.100 or later:</p>
     <pre tabindex="0"><code>git clone https://github.com/Rikinshah787/queen-browser.git

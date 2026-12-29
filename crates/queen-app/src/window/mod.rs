@@ -302,6 +302,9 @@ impl Window for BrowserWindow {
         if view.bookmarks != before.bookmarks {
             menu::show_bookmarks(&view.bookmarks, &self.commands, self.mtm);
         }
+        if view.recent != before.recent {
+            menu::show_history(&view.recent, &self.commands, self.mtm);
+        }
     }
 
     fn page_opened(&self, page: PageId) {

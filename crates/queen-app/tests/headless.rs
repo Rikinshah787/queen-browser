@@ -10,8 +10,33 @@ use std::time::Duration;
 use queen_testkit::{Request, Response, Server};
 use serde_json::{Value, json};
 
+/// Does something when it has loaded.
+fn then(script: &str) -> Response {
+    Response::html(format!(
+        "first<form action='/built' method=post></form><script>onload = () => {{ {script} }}</script>"
+    ))
+}
+
+/// Goes on while it still loads.
+fn early(to: &str) -> Response {
+    Response::html(format!("first<script>location = '{to}'</script>"))
+        .with_rest(Duration::from_millis(300), " and more")
+}
+
 fn site(r: &Request) -> Response {
     match r.path.as_str() {
+        "/other" => {
+            let other = r.header("Host").expect("host").replace("127.0.0.1", "localhost");
+            then(&format!("location = 'http://{other}/built'"))
+        }
+        "/timer" => then("setTimeout(() => location = '/built', 1)"),
+        "/form" => then("document.forms[0].submit()"),
+        "/meta" => Response::html("<meta http-equiv=refresh content='0; url=/built'>first"),
+        "/early" => early("/built"),
+        "/early-file" => early("/file"),
+        "/hash" => then("location.hash = 'x'"),
+        "/saves" => then("location = '/file'"),
+        "/file" => Response::html("x").with_header("Content-Disposition", "attachment"),
         "/built" => {
             Response::html("<title>built</title><script>document.write('by a script')</script>")
         }
@@ -68,6 +93,25 @@ fn reads_pages() {
 }
 
 #[test]
+fn reads_the_last_page() {
+    let server = Server::start(site);
+    let go_on = ["/other", "/timer", "/form", "/meta", "/early"];
+    // These only look as if they go on. Nobody may wait for that.
+    let stay = ["/hash", "/saves", "/early-file"];
+    let urls: Vec<_> = go_on.iter().chain(&stay).map(|path| server.url(path)).collect();
+    let args: Vec<_> = urls.iter().map(String::as_str).collect();
+    let (code, lines) = run(&args);
+    assert_eq!((code, lines.len()), (Some(0), 8), "{lines:?}");
+    for line in &lines {
+        let address = line["address"].as_str().expect("address");
+        let text =
+            if stay.iter().any(|path| address.ends_with(path)) { "first" } else { "by a script" };
+        assert_eq!(line["result"].as_str().map(str::trim), Some(text), "{line}");
+        assert!(line["ms"].as_u64().is_some_and(|ms| ms < 1900), "{line}");
+    }
+}
+
+#[test]
 fn pages_run_as_if_they_were_on_screen() {
     let server = Server::start(site);
     let script = "--script=await new Promise((done) => setTimeout(done, 1000));
@@ -111,6 +155,7 @@ fn a_page_cannot_disturb_the_next_one() {
         let of =
             |n: usize| &lines.iter().find(|l| l["address"] == urls[n]).expect("line")["result"];
         assert_eq!([of(1), of(2), of(3)], ["by a script", "by a script", "slow"], "{lines:?}");
+        assert!(first != "/stays" || of(0) == "stays", "{lines:?}");
     }
 }
 
