@@ -40,7 +40,7 @@ The list is in `docs/research/03-agent.md`, section 9.3. Its last four points ar
 | 4 | Trusted mouse, keyboard, scroll and text | Partly. Tested for the page on screen: click, text, eight keys, vertical scroll. **Gap:** pages in the background give `Unsupported`. No drag, right click or key combinations yet |
 | 5 | Screenshot of the view or an area, with a time limit | Tested |
 | 6 | Events | Partly. Tested: navigation, dialog, new window and its closing, file chooser, download. **Gap:** no event when page content changes (`page_change_events` is false). A crash is tested too, and scripts that wait for the page get a `PageCrashed` error |
-| 7 | Stop a navigation or form before data leaves | Partly. Tested with a form. **Gap:** `fetch` and other requests from scripts are not navigations, and WebKit does not show them to us. They need block lists |
+| 7 | Stop a navigation or form before data leaves | Partly. Tested with a form. **Gap:** `fetch` and other requests from scripts are not navigations, and WebKit does not show them to us. A block list can stop them, as it does for local addresses |
 | 8 | Temporary and named sessions | Tested, also in the finished app |
 | 9 | Stable page and frame identity | Tested. Every new document has a new number, and old numbers give an error |
 | 10 | See and stop every request | Missing. `request_control` is `Navigations` |
@@ -74,7 +74,8 @@ The tests show that pages, forms, redirects and new windows still load with it. 
 - Full screen from a page is off, because a full-screen page could draw a false address bar.
 - A public site cannot open pages, frames, windows or forms on this Mac or in the local network, also not through a redirect. The user can open every address.
   WebKit does not tell a redirect of the user's load from an attempt of the page on screen. So if the user opens a local address from a public page and that address redirects to another local one, as many routers do, a new page takes over the tab and loads what the user typed again. This happens once. The history of that tab is lost, but only in this case.
-  **Gaps:** scripts can still send requests there with `fetch`, images and the like, because WebKit does not show those to us. This was tried from a page without encryption, and the request arrived. A public host name that leads to a private address is not noticed either. A frame from a public site inside a local page can be redirected to a local address.
+  Scripts, pictures and other parts of a page follow the same rule through a WebKit block list (`block.rs`). WebKit does not tell us what it blocked.
+  **Gaps:** a public host name that leads to a private address is not noticed. Video call connections (WebRTC) do not follow the block list. A frame from a public site inside a local page has the rights of that page for scripts and pictures, and can be redirected to a local address.
 - The buttons of a question from a page start to work after half a second, so that a double-click cannot answer a question that has just appeared. From the third question of a site on, there is a button that stops all further ones, until the user goes somewhere else.
 - One page at a time can ask for files. The sheet names the site and closes when its page goes away.
 - A page with an invalid certificate does not open, and there is no way around that.

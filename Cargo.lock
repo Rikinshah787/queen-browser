@@ -401,6 +401,7 @@ dependencies = [
  "queen-engine",
  "queen-engine-webkit",
  "queen-testkit",
+ "serde_json",
  "url",
 ]
 

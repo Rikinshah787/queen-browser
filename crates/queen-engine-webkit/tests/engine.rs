@@ -67,6 +67,7 @@ fn main() -> ExitCode {
         ("07_policy_stops_form_before_sending", policy_stops_form_before_sending),
         ("07_only_web_addresses_load", only_web_addresses_load),
         ("07_public_site_cannot_reach_local_network", public_site_cannot_reach_local_network),
+        ("07_scripts_cannot_reach_any_local_address", scripts_cannot_reach_any_local_address),
         ("07_user_can_reach_local_network", user_can_reach_local_network),
         ("07_page_cannot_use_the_users_load", page_cannot_use_the_users_load),
         ("07_allowed_navigations_arrive", allowed_navigations_arrive),
@@ -970,8 +971,18 @@ fn local_network_site(r: &Request) -> Response {
              <iframe src='http://other.example:{port}/fine?frame'></iframe>"
         )),
         "/fetch" => Response::html(format!(
-            "<title>fetch</title><script>fetch('{local}?fetch', {{ mode: 'no-cors' }})
-               .then(() => document.title = 'sent', () => document.title = 'refused')</script>"
+            "<title>fetch</title><script>
+               const get = (url) => fetch(url, {{ mode: 'no-cors' }});
+               const load = (tag, url) => new Promise((yes, no) => {{
+                 const e = document.body.appendChild(document.createElement(tag));
+                 [e.onload, e.onerror, e.src] = [yes, no, url];
+               }});
+               onload = () => Promise.allSettled([
+                 get('{local}?fetch'), get('/away?{local}?redirect'), load('script', '{local}?script'),
+                 load('img', '{local}?picture'), get('http://192.168.255.254:9/'),
+               ]).then((all) => document.title =
+                 all.filter((one) => one.status == 'fulfilled').length + ' of 5');
+             </script><body>"
         )),
         // Whenever the user leaves, it wants to open a local address of its own.
         "/grab" => Response::html(format!(
@@ -1035,9 +1046,13 @@ fn public_site_cannot_reach_local_network() {
     assert!(server.requests("/local").is_empty(), "{:?}", server.requests("/local"));
 
     // A known gap: WebKit does not show us the requests of scripts.
+    // Scripts, pictures and the like, also after a redirect.
     b.open(&public("/fetch"));
-    assert!(wait_until(|| b.state(b.page).title.raw() != "fetch"));
-    println!("     fetch from a public page to this Mac: {}", b.state(b.page).title.raw());
+    assert!(wait_until(|| b.state(b.page).title.raw() == "0 of 5"), "{:?}", b.state(b.page).title);
+    assert!(server.requests("/local").is_empty(), "{:?}", server.requests("/local"));
+    // A page on this Mac may do the same.
+    b.open(&server.url("/fetch"));
+    assert!(wait_until(|| b.state(b.page).title.raw() == "3 of 5"), "{:?}", b.state(b.page).title);
 }
 
 /// The user opens a local address. Until it is there, the public page on screen has no
@@ -1063,6 +1078,68 @@ fn page_cannot_use_the_users_load() {
         let ended = |e: &Event| matches!(e, Event::LoadFailed { requested: true, .. });
         assert!(wait_until(|| b.address() == address || b.saw(ended)), "{address}");
         assert!(server.requests("/local").is_empty(), "{:?}", server.requests("/local"));
+    }
+}
+
+/// The block list has its own patterns, so they must agree with `WebAddress::reach`.
+fn scripts_cannot_reach_any_local_address() {
+    let (server, b) = (Server::start(local_network_site), Bench::new());
+    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    b.open("http://shop.example/fine");
+    let hosts = [
+        "10.1.2.3",
+        "172.16.0.1",
+        "172.25.0.1",
+        "172.31.255.1",
+        "192.168.0.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "100.99.0.1",
+        "100.115.0.1",
+        "100.127.0.1",
+        "router",
+        "router.",
+        "nas:8080",
+        "printer.local",
+        "a.b.internal",
+        "x.home.arpa",
+        "LOCALHOST",
+        "a.localhost",
+        "2130706433",
+        "0.0.0.0",
+        "0x7f.1",
+        "127.9.9.9:81",
+        "u:p@10.0.0.1",
+        "[::1]",
+        "[::]",
+        "[fd00::1]",
+        "[fe80::1]",
+        "[::ffff:10.0.0.1]",
+        "[::ffff:7f00:1]",
+        // These are public.
+        "10.example",
+        "172.15.0.1",
+        "172.32.0.1",
+        "192.169.0.1",
+        "100.63.0.1",
+        "100.128.0.1",
+        "11.0.0.1",
+        "local.example",
+        "localhost.example",
+        "mylocal.example",
+        "[2606:4700::1]",
+    ];
+    for host in hosts {
+        let address = format!("http://{host}/local");
+        let public = WebAddress::parse(&address).expect("address").reach() == Reach::Public;
+        let before = server.requests("/local").len();
+        // A picture, because `fetch` refuses addresses with a password by itself.
+        let load = format!(
+            "return await new Promise((done) => {{ const i = new Image();
+             i.onerror = i.onload = () => done(1); i.src = {address:?}; }})"
+        );
+        b.script(&load);
+        assert_eq!(server.requests("/local").len() > before, public, "{host}");
     }
 }
 

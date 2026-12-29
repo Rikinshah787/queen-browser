@@ -38,6 +38,9 @@ The app is about 1 MB, because the engine is already part of macOS.
 | Temporary sessions, with `--temporary-session` | Works |
 | Security review fixes | In progress |
 | Benchmarks of our own build | Next |
+| Headless mode for scripts and AI agents | Works |
+| Websites cannot reach your home network | Works for pages, frames, scripts and pictures. [Known gaps](docs/architecture.md) |
+| Opt-out signal (GPC) for sites that sell data | On, for encrypted sites |
 | Tracker blocking | Planned |
 | Privacy receipt | Idea tested, not built |
 | AI agent that asks before it acts | Planned |
@@ -48,7 +51,15 @@ We make no speed or privacy claims yet. When we do, the script and the raw data 
 
 ## Is it headless?
 
-No. Queen Browser is a normal Mac app with a window. A separate headless tool for automation is planned after the first release.
+Both. It is a normal Mac app with a window. The same program also reads pages without one, for scripts and AI agents:
+
+```sh
+QUEEN="target/bundle/Queen Browser.app/Contents/MacOS/queen-browser"
+"$QUEEN" --headless https://example.com
+"$QUEEN" --headless --script='return [...document.links].map(a => a.href)' --pictures=shots https://example.com
+```
+
+Each address gives one line of JSON. It opens no port, keeps nothing on disk about the pages, and has the same protections as the window. It needs a Mac where someone is logged in. All options are in [docs/launch-options.md](docs/launch-options.md).
 
 ## Help us
 

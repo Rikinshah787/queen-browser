@@ -14,6 +14,7 @@
 pub mod address;
 pub mod brand;
 pub mod cli;
+pub mod headless;
 pub mod profile;
 pub mod settings;
 pub mod shell;

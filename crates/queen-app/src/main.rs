@@ -14,6 +14,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use queen_app::brand;
 use queen_app::cli::{self, Options, Parsed};
+use queen_app::headless;
 use queen_app::profile::Profile;
 use queen_app::settings::{self, Settings};
 use queen_app::shell::Shell;
@@ -53,6 +54,12 @@ fn run(options: Options) -> Result<(), String> {
     on_terminate_signal(move || quit(mtm)).map_err(|e| e.to_string())?;
 
     let app = NSApplication::sharedApplication(mtm);
+    if options.headless {
+        app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+        headless::start(options, mtm)?;
+        app.run();
+        return Ok(());
+    }
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
 
     let folder = settings::folder(&brand::bundle_id());

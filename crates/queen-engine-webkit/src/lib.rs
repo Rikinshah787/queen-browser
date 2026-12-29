@@ -8,6 +8,7 @@
 //! rest of the browser uses [`WebKitEngine`] through `queen_engine::Engine`, plus
 //! the few safe AppKit helpers in [`native`] that need `unsafe` inside.
 
+mod block;
 mod delegate;
 mod elements;
 mod engine;

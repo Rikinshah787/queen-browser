@@ -6,6 +6,8 @@
 //!
 //! None of them opens a port, turns off a protection or changes how pages load.
 
+use std::path::PathBuf;
+
 use queen_engine::WebAddress;
 
 use crate::address::{self, Input};
@@ -18,6 +20,12 @@ pub struct Options {
     /// Width and height of the whole window, in points.
     pub window_size: Option<(f64, f64)>,
     pub addresses: Vec<WebAddress>,
+    pub headless: bool,
+    /// What `--headless` runs in each page.
+    pub script: Option<String>,
+    /// Where `--headless` saves a picture of each page.
+    pub pictures: Option<PathBuf>,
+    pub at_once: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +46,13 @@ Only http, https and about:blank addresses are accepted.
   --report-ready               Print {\"event\":\"window-ready\"} when the window can be used
   --version                    Print the version
   --help                       Print this text
+
+Without a window, always in a temporary session:
+  --headless                   Print one line of JSON for each address, then end
+  --script=CODE                What to return from each page. The default is its text:
+                               return document.body.innerText
+  --pictures=FOLDER            Also save a picture of each page: 1.png, 2.png and so on
+  --at-once=NUMBER             How many pages to open at the same time, 1 to 64. Default: 4
 ";
 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
@@ -48,9 +63,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             "--version" => return Ok(Parsed::Version),
             "--temporary-session" => options.temporary_session = true,
             "--report-ready" => options.report_ready = true,
+            "--headless" => options.headless = true,
             _ => {
                 if let Some(size) = arg.strip_prefix("--window-size=") {
                     options.window_size = Some(window_size(size)?);
+                } else if let Some(code) = arg.strip_prefix("--script=") {
+                    options.script = Some(code.into());
+                } else if let Some(folder) = arg.strip_prefix("--pictures=") {
+                    options.pictures = Some(folder.into());
+                } else if let Some(number) = arg.strip_prefix("--at-once=") {
+                    let number = number.parse().ok().filter(|n| (1..=64).contains(n));
+                    options.at_once = Some(number.ok_or("--at-once needs a number from 1 to 64")?);
                 } else if arg.starts_with('-') {
                     return Err(format!("unknown option {arg:?}"));
                 } else {
@@ -58,6 +81,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
                 }
             }
         }
+    }
+    let only = options.script.is_some() || options.pictures.is_some() || options.at_once.is_some();
+    if options.headless && options.addresses.is_empty() {
+        return Err("--headless needs an address".into());
+    }
+    if only && !options.headless {
+        return Err("--script, --pictures and --at-once need --headless".into());
     }
     Ok(Parsed::Run(options))
 }
@@ -115,6 +145,9 @@ mod tests {
             "--window-size=1440",
             "--window-size=a,b",
             "--window-size=1e9,900",
+            "--headless",
+            "--script=return 1",
+            "--at-once=0",
             "file:///etc/passwd",
             "javascript:alert(1)",
             "two words",

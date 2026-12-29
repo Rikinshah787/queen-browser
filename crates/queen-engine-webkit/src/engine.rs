@@ -16,8 +16,8 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use objc2_foundation::{NSError, NSString, NSURL, NSURLRequest};
 use objc2_web_kit::{
-    WKContentWorld, WKFrameInfo, WKNavigation, WKWebView, WKWebViewConfiguration,
-    WKWebsiteDataStore,
+    WKContentRuleList, WKContentWorld, WKFrameInfo, WKNavigation, WKWebView,
+    WKWebViewConfiguration, WKWebsiteDataStore,
 };
 use queen_engine::*;
 
@@ -27,7 +27,7 @@ use crate::native::after;
 use crate::page::{self, Page};
 use crate::pending::{PendingChooser, PendingDialog};
 use crate::reply::Once;
-use crate::{elements, input, script, session, snapshot};
+use crate::{block, elements, input, script, session, snapshot};
 
 /// How long the page on screen may delay a load that the user started.
 const BEGIN_LIMIT: Duration = Duration::from_secs(2);
@@ -56,6 +56,7 @@ pub struct Inner {
     this: Weak<Inner>,
     mtm: MainThreadMarker,
     world: Retained<WKContentWorld>,
+    blocked: Retained<WKContentRuleList>,
     next_id: Cell<u64>,
     handler: RefCell<Rc<dyn Fn(Event)>>,
     policy: RefCell<Rc<Policy>>,
@@ -75,6 +76,7 @@ impl WebKitEngine {
             this: this.clone(),
             mtm,
             world,
+            blocked: block::compile(mtm),
             next_id: Cell::new(1),
             handler: RefCell::new(Rc::new(|_| {})),
             policy: RefCell::new(Rc::new(|_| NavigationDecision::Allow)),
@@ -394,6 +396,8 @@ impl Inner {
         let delegate = Delegate::new(self.this.clone(), id, self.mtm);
         let page =
             Page::new(session, configuration, &self.world, delegate, opened_by_page, self.mtm);
+        // SAFETY: On the main thread, before the page loads anything.
+        unsafe { page.scripts.addContentRuleList(&self.blocked) };
         self.pages.borrow_mut().insert(id, Rc::new(page));
         id
     }

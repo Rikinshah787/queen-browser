@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_foundation::{
     NSKeyValueObservingOptions, NSObjectNSKeyValueObserverRegistration, NSProcessInfo, NSString,
 };
@@ -59,7 +59,7 @@ pub struct Page {
     /// The address of the document on screen, as told by the document itself.
     pub address: RefCell<Option<WebAddress>>,
     delegate: Retained<Delegate>,
-    scripts: Retained<WKUserContentController>,
+    pub scripts: Retained<WKUserContentController>,
 }
 
 impl Page {
@@ -150,6 +150,11 @@ pub fn configuration(
         preferences.setJavaScriptCanOpenWindowsAutomatically(false);
         // A full-screen page could draw a false address bar.
         preferences.setElementFullscreenEnabled(false);
+
+        let page = configuration.defaultWebpagePreferences();
+        // Asks sites not to sell or share data (GPC). New in macOS 27, and the bindings do
+        // not have it yet.
+        let _: () = msg_send![&page, setGlobalPrivacyControlEnabled: true];
         configuration
     }
 }

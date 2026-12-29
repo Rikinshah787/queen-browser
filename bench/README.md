@@ -42,6 +42,8 @@ Downloads and temporary profiles go to `bench/.work`. Set `BENCH_WORK=/some/fold
 
 **A win is counted only if** the gap between the medians is larger than the wider of the two spreads (highest minus lowest). Otherwise it is a tie.
 
+`headless.mjs` is separate and short: it reads pages without a window, one alone and then 100 with 4 open at once, and checks every answer. `node headless.mjs queen="/path/to/Queen Browser.app"`. It compares our `--headless` with Chrome and Brave, which are controlled in the usual way.
+
 Other options: `--browsers`, `--runs 5`, `--tabs 10`, `--urls file`, `--seed`, `--label text`, `--wait-quiet 20` (wait up to 20 minutes for a quiet Mac before each run), and `--quick` (checks that the harness works; its scores are not results). Without `--headed`, Chrome and Brave run with no window and WebKit in a click-through one. That is useful while someone is using the Mac, but those runs are never valid.
 
 ## Testing our own app
