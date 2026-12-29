@@ -1,0 +1,19 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -46,14 +46,14 @@
+  let okl=!s.local_ok.is_empty()&&host.ends_with(&s.local_ok);let good:Vec<_>=addrs.into_iter().filter(|a|okl||!private(&a.ip())).collect();
+  if good.is_empty(){deny("deny-private",None);if alert{let _=c.write_all(&no[..39]).await;let mut b=[0u8;4096];let _=c.read(&mut b).await;let _=c.write_all(&no[39..]).await;return}let _=c.write_all(no).await;return}
+  let mut u=match TcpStream::connect(&good[..]).await{Ok(u)=>u,Err(e)=>{deny("connect-fail",Some(e.to_string()));let _=c.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;return}};
+- let _=u.set_nodelay(true);let setup=t0.elapsed().as_micros() as u64;
++ let ra=u.peer_addr().map(|a|a.to_string()).unwrap_or_default();let lp=u.local_addr().map(|a|a.port()).unwrap_or(0);let _=u.set_nodelay(true);s.log(serde_json::json!({"id":id,"t":now(),"act":"open","host":host,"port":port,"remote":ra,"lport":lp}));let setup=t0.elapsed().as_micros() as u64;
+  if c.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").await.is_err(){return}
+  let(mut up,mut down)=(rest.len() as u64,0u64);let mut first=rest.clone();if !rest.is_empty()&&u.write_all(&rest).await.is_err(){return}
+  let(mut cr,mut cw)=c.split();let(mut ur,mut uw)=u.split();let(mut b1,mut b2)=(vec![0;65536],vec![0;65536]);let(mut o1,mut o2)=(true,true);
+  while o1||o2{tokio::select!{
+   r=cr.read(&mut b1),if o1=>match r{Ok(n) if n>0=>{up+=n as u64;if first.len()<8192{first.extend_from_slice(&b1[..n])}if uw.write_all(&b1[..n]).await.is_err(){break}}_=>{o1=false;let _=uw.shutdown().await;if r.is_err(){break}}},
+   r=ur.read(&mut b2),if o2=>match r{Ok(n) if n>0=>{down+=n as u64;if cw.write_all(&b2[..n]).await.is_err(){break}}_=>{o2=false;let _=cw.shutdown().await;if r.is_err(){break}}}}}
+- s.log(serde_json::json!({"id":id,"t":start,"run":run,"act":"tunnel","host":host,"port":port,"up":up,"down":down,"ms":t0.elapsed().as_millis() as u64,"setup_us":setup,"hello":hello(&first)}));}
++ s.log(serde_json::json!({"id":id,"t":start,"run":run,"act":"tunnel","host":host,"port":port,"remote":ra,"lport":lp,"up":up,"down":down,"ms":t0.elapsed().as_millis() as u64,"setup_us":setup,"hello":hello(&first)}));}
+ #[tokio::main]async fn main(){let a:Vec<String>=std::env::args().collect();let e=|k:&str|std::env::var(k).unwrap_or_default();
+  let hosts=if e("HOSTS").is_empty(){HashSet::new()}else{std::fs::read_to_string(e("HOSTS")).unwrap().lines().map(str::to_string).collect()};
+  let dns=(!e("DNS").is_empty()).then(||{let sa:SocketAddr=e("DNS").parse().unwrap();let mut ns=NameServerConfig::udp(sa.ip());for c in &mut ns.connections{c.port=sa.port()}

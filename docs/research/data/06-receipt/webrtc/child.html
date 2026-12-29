@@ -1,0 +1,1 @@
+<!doctype html><script>const IP=location.hash.slice(1);try{const c=new RTCPeerConnection({iceServers:[{urls:`stun:${IP}:19319`}]});c.createDataChannel('x');c.createOffer().then(o=>c.setLocalDescription(o));window.kk=c;parent.postMessage({p:19319,r:'constructor found'},'*')}catch(e){parent.postMessage({p:19319,r:e.name},'*')}</script>

@@ -1,0 +1,185 @@
+site,load,host,result,connections,in_proxy_record,seen_outside,protocol
+wikipedia,1,en.wikipedia.org,contacted,1,yes,yes,TCP port 443
+wikipedia,1,thumb.wikimedia.org,contacted,1,yes,yes,TCP port 443
+wikipedia,2,en.wikipedia.org,contacted,1,yes,yes,TCP port 443
+wikipedia,2,thumb.wikimedia.org,contacted,1,yes,yes,TCP port 443
+wikipedia,3,en.wikipedia.org,contacted,1,yes,yes,TCP port 443
+wikipedia,3,thumb.wikimedia.org,contacted,1,yes,yes,TCP port 443
+bbc,1,cdn.privacy-mgmt.com,contacted,2,yes,yes,TCP port 443
+bbc,1,cdn.tinypass.com,contacted,1,yes,yes,TCP port 443
+bbc,1,emp.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,1,gn-web-assets.api.bbc.com,contacted,2,yes,yes,TCP port 443
+bbc,1,ichef.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,1,static.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,1,static.files.bbci.co.uk,contacted,2,yes,yes,TCP port 443
+bbc,1,www.bbc.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,1,www.bbc.com,contacted,1,yes,yes,TCP port 443
+bbc,1,api.permutive.app,blocked,0,yes,no,none
+bbc,1,bbc.gscontxt.net,blocked,0,yes,no,none
+bbc,1,cdn.adsafeprotected.com,blocked,0,yes,no,none
+bbc,1,cdn.permutive.app,blocked,0,yes,no,none
+bbc,1,elb.the-ozone-project.com,blocked,0,yes,no,none
+bbc,1,pagead2.googlesyndication.com,blocked,0,yes,no,none
+bbc,1,prebid.the-ozone-project.com,blocked,0,yes,no,none
+bbc,1,securepubads.g.doubleclick.net,blocked,0,yes,no,none
+bbc,1,static.adsafeprotected.com,blocked,0,yes,no,none
+bbc,2,cdn.privacy-mgmt.com,contacted,2,yes,yes,TCP port 443
+bbc,2,cdn.tinypass.com,contacted,1,yes,yes,TCP port 443
+bbc,2,emp.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,2,gn-web-assets.api.bbc.com,contacted,2,yes,yes,TCP port 443
+bbc,2,ichef.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,2,static.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,2,static.files.bbci.co.uk,contacted,2,yes,yes,TCP port 443
+bbc,2,www.bbc.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,2,www.bbc.com,contacted,1,yes,yes,TCP port 443
+bbc,2,api.permutive.app,blocked,0,yes,no,none
+bbc,2,bbc.gscontxt.net,blocked,0,yes,no,none
+bbc,2,cdn.adsafeprotected.com,blocked,0,yes,no,none
+bbc,2,cdn.permutive.app,blocked,0,yes,no,none
+bbc,2,elb.the-ozone-project.com,blocked,0,yes,no,none
+bbc,2,pagead2.googlesyndication.com,blocked,0,yes,no,none
+bbc,2,prebid.the-ozone-project.com,blocked,0,yes,no,none
+bbc,2,securepubads.g.doubleclick.net,blocked,0,yes,no,none
+bbc,2,static.adsafeprotected.com,blocked,0,yes,no,none
+bbc,3,cdn.privacy-mgmt.com,contacted,2,yes,yes,TCP port 443
+bbc,3,cdn.tinypass.com,contacted,1,yes,yes,TCP port 443
+bbc,3,emp.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,3,gn-web-assets.api.bbc.com,contacted,2,yes,yes,TCP port 443
+bbc,3,ichef.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,3,static.bbci.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,3,static.files.bbci.co.uk,contacted,2,yes,yes,TCP port 443
+bbc,3,www.bbc.co.uk,contacted,1,yes,yes,TCP port 443
+bbc,3,www.bbc.com,contacted,1,yes,yes,TCP port 443
+bbc,3,api.permutive.app,blocked,0,yes,no,none
+bbc,3,bbc.gscontxt.net,blocked,0,yes,no,none
+bbc,3,cdn.adsafeprotected.com,blocked,0,yes,no,none
+bbc,3,cdn.permutive.app,blocked,0,yes,no,none
+bbc,3,elb.the-ozone-project.com,blocked,0,yes,no,none
+bbc,3,pagead2.googlesyndication.com,blocked,0,yes,no,none
+bbc,3,prebid.the-ozone-project.com,blocked,0,yes,no,none
+bbc,3,securepubads.g.doubleclick.net,blocked,0,yes,no,none
+bbc,3,static.adsafeprotected.com,blocked,0,yes,no,none
+guardian,1,api.nextgen.guardianapps.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,1,assets.guim.co.uk,contacted,2,yes,yes,TCP port 443
+guardian,1,cdn.privacy-mgmt.com,contacted,1,yes,yes,TCP port 443
+guardian,1,hits-secure.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,1,i.guim.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,1,interactive.guim.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,1,j.ophan.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,1,sourcepoint.theguardian.com,contacted,2,yes,yes,TCP port 443
+guardian,1,static.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,1,support.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,1,www.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,1,ophan.theguardian.com,blocked,0,yes,no,none
+guardian,1,phar.gu-web.net,looked up but not reached,0,yes,lookup only,name lookup
+guardian,2,api.nextgen.guardianapps.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,2,assets.guim.co.uk,contacted,2,yes,yes,TCP port 443
+guardian,2,cdn.privacy-mgmt.com,contacted,1,yes,yes,TCP port 443
+guardian,2,hits-secure.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,2,i.guim.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,2,interactive.guim.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,2,j.ophan.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,2,sourcepoint.theguardian.com,contacted,2,yes,yes,TCP port 443
+guardian,2,static.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,2,support.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,2,www.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,2,ophan.theguardian.com,blocked,0,yes,no,none
+guardian,2,phar.gu-web.net,looked up but not reached,0,yes,lookup only,name lookup
+guardian,3,api.nextgen.guardianapps.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,3,assets.guim.co.uk,contacted,2,yes,yes,TCP port 443
+guardian,3,cdn.privacy-mgmt.com,contacted,1,yes,yes,TCP port 443
+guardian,3,hits-secure.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,3,i.guim.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,3,interactive.guim.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,3,j.ophan.co.uk,contacted,1,yes,yes,TCP port 443
+guardian,3,sourcepoint.theguardian.com,contacted,2,yes,yes,TCP port 443
+guardian,3,static.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,3,support.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,3,www.theguardian.com,contacted,1,yes,yes,TCP port 443
+guardian,3,ophan.theguardian.com,blocked,0,yes,no,none
+guardian,3,phar.gu-web.net,looked up but not reached,0,yes,lookup only,name lookup
+stackoverflow,1,accounts.google.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,ajax.googleapis.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,cdn.cookielaw.org,contacted,2,yes,yes,TCP port 443
+stackoverflow,1,fonts.gstatic.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,geolocation.onetrust.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,i.sstatic.net,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,lh3.googleusercontent.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,stackoverflow.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,www.gravatar.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,1,htlbid.com,blocked,0,yes,no,none
+stackoverflow,1,securepubads.g.doubleclick.net,blocked,0,yes,no,none
+stackoverflow,1,www.googletagmanager.com,blocked,0,yes,no,none
+stackoverflow,1,stun.cloudflare.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,1,stun.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,1,stun1.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,1,(no host name),WebRTC sockets,86,no,yes,UDP; 0 bytes
+stackoverflow,2,accounts.google.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,ajax.googleapis.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,cdn.cookielaw.org,contacted,2,yes,yes,TCP port 443
+stackoverflow,2,fonts.gstatic.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,geolocation.onetrust.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,i.sstatic.net,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,lh3.googleusercontent.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,stackoverflow.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,www.gravatar.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,2,htlbid.com,blocked,0,yes,no,none
+stackoverflow,2,securepubads.g.doubleclick.net,blocked,0,yes,no,none
+stackoverflow,2,www.googletagmanager.com,blocked,0,yes,no,none
+stackoverflow,2,stun.cloudflare.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,2,stun.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,2,stun1.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,2,(no host name),WebRTC sockets,70,no,yes,UDP; 0 bytes
+stackoverflow,3,accounts.google.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,ajax.googleapis.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,cdn.cookielaw.org,contacted,2,yes,yes,TCP port 443
+stackoverflow,3,fonts.gstatic.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,geolocation.onetrust.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,i.sstatic.net,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,lh3.googleusercontent.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,stackoverflow.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,www.gravatar.com,contacted,1,yes,yes,TCP port 443
+stackoverflow,3,htlbid.com,blocked,0,yes,no,none
+stackoverflow,3,securepubads.g.doubleclick.net,blocked,0,yes,no,none
+stackoverflow,3,www.googletagmanager.com,blocked,0,yes,no,none
+stackoverflow,3,stun.cloudflare.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,3,stun.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,3,stun1.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+stackoverflow,3,(no host name),WebRTC sockets,68,no,yes,UDP; 0 bytes
+linkedin,1,accounts.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,1,fonts.gstatic.com,contacted,1,yes,yes,TCP port 443
+linkedin,1,platform.linkedin.com,contacted,1,yes,yes,TCP port 443
+linkedin,1,play.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,1,static.licdn.com,contacted,2,yes,yes,TCP port 443
+linkedin,1,www.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,1,www.gstatic.com,contacted,2,yes,yes,TCP port 443
+linkedin,1,www.linkedin.com,contacted,1,yes,yes,TCP port 443
+linkedin,1,dpm.demdex.net,blocked,0,yes,no,none
+linkedin,1,li.protechts.net,blocked,0,yes,no,none
+linkedin,1,lnkd.demdex.net,blocked,0,yes,no,none
+linkedin,1,ponf.linkedin.com,looked up but not reached,0,yes,lookup only,name lookup
+linkedin,1,stun.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+linkedin,1,(no host name),WebRTC sockets,148,no,yes,UDP; 0 bytes
+linkedin,2,accounts.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,2,fonts.gstatic.com,contacted,1,yes,yes,TCP port 443
+linkedin,2,platform.linkedin.com,contacted,1,yes,yes,TCP port 443
+linkedin,2,play.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,2,static.licdn.com,contacted,2,yes,yes,TCP port 443
+linkedin,2,www.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,2,www.gstatic.com,contacted,2,yes,yes,TCP port 443
+linkedin,2,www.linkedin.com,contacted,1,yes,yes,TCP port 443
+linkedin,2,dpm.demdex.net,blocked,0,yes,no,none
+linkedin,2,lnkd.demdex.net,blocked,0,yes,no,none
+linkedin,2,stun.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+linkedin,2,(no host name),WebRTC sockets,82,no,yes,UDP; 0 bytes
+linkedin,3,accounts.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,3,fonts.gstatic.com,contacted,1,yes,yes,TCP port 443
+linkedin,3,platform.linkedin.com,contacted,1,yes,yes,TCP port 443
+linkedin,3,static.licdn.com,contacted,2,yes,yes,TCP port 443
+linkedin,3,www.google.com,contacted,1,yes,yes,TCP port 443
+linkedin,3,www.gstatic.com,contacted,2,yes,yes,TCP port 443
+linkedin,3,www.linkedin.com,contacted,1,yes,yes,TCP port 443
+linkedin,3,dpm.demdex.net,blocked,0,yes,no,none
+linkedin,3,lnkd.demdex.net,blocked,0,yes,no,none
+linkedin,3,stun.l.google.com,looked up outside the proxy,0,no,lookup only,name lookup
+linkedin,3,(no host name),WebRTC sockets,82,no,yes,UDP; 0 bytes

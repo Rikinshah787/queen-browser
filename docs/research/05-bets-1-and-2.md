@@ -147,10 +147,10 @@ There is a second source. WebKit has an **internal** callback that names each bl
 | Name lookups | None by WebKit's network process in my tests, including `dns-prefetch`, except for WebRTC |
 | **WebRTC** | **Goes around it.** Test messages reached my server directly, and its server name was looked up by the system |
 | **Addresses on this Mac** (`127.0.0.1` and its own network address) | **Go around it** |
-| HTTP/3 (QUIC) | No sign of it: WebKit opened no UDP connection on 19 of 20 real sites. I did not test an HTTP/3 server directly |
-| LinkedIn's logged-out page | Opened UDP sockets, with and without blocking. WebRTC is the likely cause, not proven |
+| HTTP/3 (QUIC) | **Corrected by `06-privacy-receipt.md`:** WebKit does use HTTP/3 when there is no proxy, and did not on the same test site with the proxy on. The tool used here (`lsof`) was not checked for HTTP/3, so its "no UDP connection on 19 of 20 real sites" is not proof |
+| LinkedIn's logged-out page | Opened UDP sockets, with and without blocking. **Corrected by `06-privacy-receipt.md`:** the cause is WebRTC |
 | Proxy switched off | WebKit showed an error and did **not** connect directly. This is the safe behaviour |
-| Apple's own services, such as the Safe Browsing service | **Not settled.** It runs as a separate shared process, and I could not link its traffic to our pages without administrator rights |
+| Apple's own services, such as the Safe Browsing service | **Not settled.** It runs as a separate shared process, and I could not link its traffic to our pages without administrator rights. **Update:** partly settled in section 4 of `06-privacy-receipt.md` |
 
 Removing WebRTC with a page script stopped that leak: 0 messages and 0 UDP sockets. It would also break video calls, so it needs a per-site choice.
 

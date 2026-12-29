@@ -13,9 +13,9 @@
 
 Most browsers ask you to trust their privacy promises. We want you to be able to check ours.
 
-The plan is a **privacy receipt**: a list of the places your web traffic went, including what the built-in AI agent sent, that anyone can compare with the real network traffic. It is not built yet.
+The plan is a **privacy receipt**. For each private session, it will list every web host that the browser's network layer contacted or blocked, say what it cannot see, and come with a script to compare the list with what macOS itself reports. It is not built yet.
 
-Our first tests show a limit: macOS makes some security checks of its own, such as Apple's phishing check, that our method does not see. The receipt will have to say so. We will publish the full test report.
+We tested the idea before building it. In 15 page loads, all 140 connections in our record matched the outside view, but two of the five sites also went around it. [The report](docs/research/06-privacy-receipt.md) shows what works, what does not, and what a receipt can never see.
 
 ## Build it
 
@@ -39,7 +39,7 @@ The app is about 1 MB, because the engine is already part of macOS.
 | Security review fixes | In progress |
 | Benchmarks of our own build | Next |
 | Tracker blocking | Planned |
-| Privacy receipt | Being tested |
+| Privacy receipt | Idea tested, not built |
 | AI agent that asks before it acts | Planned |
 | Downloads, history, bookmarks | Not yet |
 | Signed download | Planned for the first release |

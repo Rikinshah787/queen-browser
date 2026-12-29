@@ -1,0 +1,34 @@
+<!doctype html><meta charset=utf-8><title>rtc cases</title><body><script>
+const IP=location.hash.slice(1), R=window.R={}; let port=19310;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// each case has its own server port, so the server knows which case got out
+function tryWith(C,name,p){try{if(typeof C!=='function'){R[name]='no constructor';return}
+ const c=new C({iceServers:[{urls:`stun:${IP}:${p}`}]});c.createDataChannel('x');R[name]='constructor found';c.createOffer().then(o=>c.setLocalDescription(o)).catch(e=>R[name]='error '+e.name);window['k'+p]=c}catch(e){R[name]='error '+e.name}}
+const childCode=(p)=>`<script>try{const c=new RTCPeerConnection({iceServers:[{urls:'stun:${IP}:${p}'}]});c.createDataChannel('x');c.createOffer().then(o=>c.setLocalDescription(o));window.kk=c;parent.postMessage({p:${p},r:'constructor found'},'*')}catch(e){parent.postMessage({p:${p},r:e.name},'*')}<\/script>`;
+const names={};addEventListener('message',e=>{if(e.data&&e.data.p)R[names[e.data.p]]=e.data.r});
+function frame(name,p,set){names[p]=name;const f=document.createElement('iframe');set(f);document.body.append(f);return f}
+(async()=>{
+ tryWith(window.RTCPeerConnection,'01 page itself',19310);
+ tryWith(window.webkitRTCPeerConnection,'02 old webkit name',19311);
+ {const f=frame('x',0,()=>{});tryWith(f.contentWindow.RTCPeerConnection,'03 empty frame, read at once',19312)}
+ {const f=frame('x',0,()=>{});await wait(300);tryWith(f.contentWindow.RTCPeerConnection,'04 empty frame, read later',19313)}
+ {const f=frame('x',0,()=>{});const w=f.contentWindow;w.document.open();w.document.write(childCode(19314));names[19314]='05 frame filled with document.write';w.document.close()}
+ frame('06 srcdoc frame',19315,f=>f.srcdoc=childCode(19315));
+ frame('07 blob frame',19316,f=>f.src=URL.createObjectURL(new Blob([childCode(19316)],{type:'text/html'})));
+ frame('08 data frame',19317,f=>f.src='data:text/html,'+encodeURIComponent(childCode(19317)));
+ frame('09 sandboxed srcdoc frame',19318,f=>{f.setAttribute('sandbox','allow-scripts');f.srcdoc=childCode(19318)});
+ frame('10 frame from another site',19319,f=>f.src=`http://localhost:18450/child.html#${IP}`);
+ {const f=frame('x',0,()=>{});f.src='javascript:0';tryWith(f.contentWindow.RTCPeerConnection,'11 javascript: frame',19320)}
+ {const o=document.createElement('object');o.type='text/html';o.data='about:blank';document.body.append(o);await wait(200);let C;try{C=o.contentWindow&&o.contentWindow.RTCPeerConnection}catch(e){}tryWith(C,'12 object element',19321)}
+ {const w=window.open('about:blank');tryWith(w&&w.RTCPeerConnection,'13 pop-up window'+(w?'':' (blocked)'),19322)}
+ const wc=`postMessage(typeof RTCPeerConnection)`;
+ {const w=new Worker(URL.createObjectURL(new Blob([wc])));w.onmessage=e=>R['14 worker']=e.data==='function'?'constructor found':'no constructor'}
+ try{const s=new SharedWorker('/sw-shared.js');s.port.onmessage=e=>R['15 shared worker']=e.data==='function'?'constructor found':'no constructor';s.port.start()}catch(e){R['15 shared worker']='error '+e.name}
+ try{await navigator.serviceWorker.register('/sw.js');const g=await navigator.serviceWorker.ready;const ch=new MessageChannel();ch.port1.onmessage=e=>R['16 service worker']=e.data==='function'?'constructor found':'no constructor';g.active.postMessage(0,[ch.port2])}catch(e){R['16 service worker']='error '+e.name}
+ // what a call page does: two ends, one video track
+ try{const cv=document.createElement('canvas');cv.width=cv.height=64;const x=cv.getContext('2d');setInterval(()=>{x.fillStyle='#'+(Math.random()*4096|0).toString(16).padStart(3,'0');x.fillRect(0,0,64,64)},50);
+  const st=cv.captureStream(10),a=new RTCPeerConnection(),b=new RTCPeerConnection();a.onicecandidate=e=>e.candidate&&b.addIceCandidate(e.candidate);b.onicecandidate=e=>e.candidate&&a.addIceCandidate(e.candidate);
+  let got=false;b.ontrack=()=>got=true;st.getTracks().forEach(t=>a.addTrack(t,st));await a.setLocalDescription(await a.createOffer());await b.setRemoteDescription(a.localDescription);await b.setLocalDescription(await b.createAnswer());await a.setRemoteDescription(b.localDescription);
+  await wait(2500);R['20 test call']=a.connectionState+(got?', video arrived':', no video')}catch(e){R['20 test call']='failed: '+e.name}
+})();
+</script>

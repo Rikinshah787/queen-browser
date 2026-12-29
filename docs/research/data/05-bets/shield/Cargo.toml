@@ -1,0 +1,12 @@
+[package]
+name="shield"
+version="0.0.0"
+edition="2021"
+[dependencies]
+tokio={version="1",features=["full"]}
+hickory-resolver="0.26"
+serde_json="1"
+critical-section={version="1",features=["std"]}
+[profile.release]
+strip=true
+[workspace]
