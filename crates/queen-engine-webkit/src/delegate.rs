@@ -18,7 +18,7 @@ use objc2_foundation::{
 use objc2_web_kit::*;
 use queen_engine::{
     DialogKind, Event, LoadError, LoadErrorKind, NavigationCause, NavigationRequest, PageId,
-    Permission, Untrusted,
+    Permission, Untrusted, WebAddress,
 };
 
 use crate::engine::Inner;
@@ -67,6 +67,7 @@ define_class!(
             };
             match body.split_once(':') {
                 Some(("here", document)) => {
+                    let document = document.to_owned();
                     let (main, origin) = (is_main(&frame), origin_of(&frame));
                     self.with(|engine, page| {
                         engine.frame_added(page, frame, main, document, origin);
@@ -92,9 +93,10 @@ define_class!(
             let allowed = self
                 .with(|engine, page| {
                     let request = navigation_request(page, action);
-                    // SAFETY: A plain getter, on the main thread.
-                    let download = unsafe { action.shouldPerformDownload() };
-                    engine.allows(request, download)
+                    // SAFETY: Plain getters, on the main thread.
+                    let (download, target) =
+                        unsafe { (action.shouldPerformDownload(), action.targetFrame()) };
+                    engine.allows(request, download, target.is_none())
                 })
                 .unwrap_or(false);
             decide.call((if allowed {
@@ -309,8 +311,11 @@ impl Delegate {
 
 fn navigation_request(page: PageId, action: &WKNavigationAction) -> NavigationRequest {
     // SAFETY: Plain getters, on the main thread.
-    let (request, target, kind) =
-        unsafe { (action.request(), action.targetFrame(), action.navigationType()) };
+    let (request, target, kind, source) = unsafe {
+        // The source can be missing, although the header file says otherwise.
+        let source: Option<Retained<WKFrameInfo>> = msg_send![action, sourceFrame];
+        (action.request(), action.targetFrame(), action.navigationType(), source)
+    };
     NavigationRequest {
         page,
         address: Untrusted::new(request_address(&request)),
@@ -325,6 +330,7 @@ fn navigation_request(page: PageId, action: &WKNavigationAction) -> NavigationRe
             WKNavigationType::Reload => NavigationCause::Reload,
             _ => NavigationCause::Other,
         },
+        from: source.and_then(|frame| WebAddress::parse(origin_of(&frame).raw()).ok()),
     }
 }
 

@@ -108,9 +108,15 @@ impl Inner {
     }
 
     /// The address rule first, then the policy of the host application.
-    pub fn allows(&self, request: NavigationRequest, download: bool) -> bool {
+    pub fn allows(&self, request: NavigationRequest, download: bool, new_window: bool) -> bool {
         let page = request.page;
         let mut decision = check_address(request.address.raw());
+        if let Ok(from) = self.page(page)
+            && let Ok(to) = WebAddress::parse(request.address.raw())
+            && let Some(reach) = from.reach_of(&request)
+        {
+            decision = check_reach(reach, &to);
+        }
         if decision == NavigationDecision::Allow {
             if download {
                 let address = request.address;
@@ -121,6 +127,12 @@ impl Inner {
             decision = policy(&request);
         }
         let NavigationDecision::Block(reason) = decision else {
+            if request.main_frame
+                && !new_window
+                && let Ok(page) = self.page(page)
+            {
+                *page.on_the_way.borrow_mut() = WebAddress::parse(request.address.raw()).ok();
+            }
             return true;
         };
         self.emit(Event::NavigationBlocked {
@@ -153,6 +165,7 @@ impl Inner {
     ) {
         let Ok(page) = self.page(id) else { return };
         let requested = page.end_request(navigation);
+        *page.on_the_way.borrow_mut() = None;
         self.emit(Event::LoadFailed { page: id, committed, requested, error });
     }
 
@@ -223,6 +236,7 @@ impl Inner {
     pub fn committed(&self, id: PageId, navigation: Option<&WKNavigation>) {
         let Ok(page) = self.page(id) else { return };
         page.end_request(navigation);
+        *page.on_the_way.borrow_mut() = None;
         page.commits.set(page.commits.get() + 1);
         page.frames.borrow_mut().clear();
         *page.address.borrow_mut() = None;
@@ -239,7 +253,7 @@ impl Inner {
             return self.emit(Event::LoadFinished { page: id });
         }
         let load = page.loads.get();
-        self.ask_address(id, move |engine, page| {
+        self.ask_document(id, move |engine, page, _| {
             // If another load has started, the end of that one is what matters now.
             if page.loads.get() == load {
                 engine.emit(Event::LoadFinished { page: id });
@@ -247,9 +261,9 @@ impl Inner {
         });
     }
 
-    /// Asks the document on screen for its address. The answer counts only if no
-    /// other document has replaced it by then.
-    fn ask_address(&self, id: PageId, then: impl FnOnce(&Self, &Page) + 'static) {
+    /// Asks the document on screen for its address and number. The answer counts only
+    /// if no other document has replaced it by then.
+    fn ask_document(&self, id: PageId, then: impl FnOnce(&Self, &Page, &str) + 'static) {
         let Ok(page) = self.page(id) else { return };
         let (weak, commit) = (self.this.clone(), page.commits.get());
         let reply = Box::new(move |result: Result<String>| {
@@ -258,12 +272,14 @@ impl Inner {
             if page.commits.get() != commit {
                 return;
             }
-            if let Some(address) = result.ok().and_then(|text| WebAddress::parse(&text).ok()) {
+            let text = result.unwrap_or_default();
+            let (document, address) = text.split_once(' ').unwrap_or_default();
+            if let Ok(address) = WebAddress::parse(address) {
                 engine.set_address(&page, id, address);
             }
-            then(&engine, &page);
+            then(&engine, &page, document);
         });
-        script::address(&page.view, &self.world, reply);
+        script::document(&page.view, &self.world, reply);
     }
 
     fn set_address(&self, page: &Page, id: PageId, address: WebAddress) {
@@ -288,7 +304,7 @@ impl Inner {
         // to ask it: the address that WebKit reports here can be one that is still
         // loading.
         if address && self.page(id).is_ok_and(|page| page.commits.get() > 0) {
-            self.ask_address(id, |_, _| {});
+            self.ask_document(id, |_, _, _| {});
         }
         self.look_for_quiet_end(id);
         self.emit(Event::StateChanged { page: id });
@@ -299,17 +315,32 @@ impl Inner {
         id: PageId,
         info: Retained<WKFrameInfo>,
         main: bool,
-        document: &str,
+        document: String,
+        origin: Untrusted<String>,
+    ) {
+        if !main {
+            return self.add_frame(id, info, main, document, origin);
+        }
+        // Another site has another process, so this message can be late and come from a
+        // document that is gone. Only the document that is on screen now may be the
+        // main frame, so we ask that one who it is.
+        self.ask_document(id, move |engine, _, on_screen| {
+            if on_screen == document {
+                engine.add_frame(id, info, main, document, origin);
+            }
+        });
+    }
+
+    fn add_frame(
+        &self,
+        id: PageId,
+        info: Retained<WKFrameInfo>,
+        main: bool,
+        document: String,
         origin: Untrusted<String>,
     ) {
         let Ok(page) = self.page(id) else { return };
-        if main {
-            // This message can be late, and come from a document that is gone. So
-            // it carries no address: we ask the document that is on screen now.
-            self.ask_address(id, |_, _| {});
-        }
         let frame = FrameId::from_raw(self.next());
-        let document = document.to_owned();
         let added = page.frames.borrow_mut().add(Frame { id: frame, main, document, info });
         if added {
             self.emit(Event::FrameAdded { page: id, frame, origin, main });
@@ -521,7 +552,7 @@ impl Engine for WebKitEngine {
         // Only the part after `#` may be different.
         let can_stay = address.has_fragment()
             && page.address.borrow().as_ref().is_some_and(|now| now.same_document(address));
-        page.request(started, can_stay);
+        page.request(started, Some(address.clone()), can_stay);
         self.0.expect_begin(id, &page);
         Ok(())
     }
@@ -530,7 +561,7 @@ impl Engine for WebKitEngine {
         let page = self.0.page(page)?;
         // SAFETY: On the main thread.
         let started = unsafe { page.view.goBack() }.ok_or(EngineError::NoHistory)?;
-        page.request(Some(started), true);
+        page.request(Some(started), None, true);
         Ok(())
     }
 
@@ -538,7 +569,7 @@ impl Engine for WebKitEngine {
         let page = self.0.page(page)?;
         // SAFETY: On the main thread.
         let started = unsafe { page.view.goForward() }.ok_or(EngineError::NoHistory)?;
-        page.request(Some(started), true);
+        page.request(Some(started), None, true);
         Ok(())
     }
 
@@ -546,7 +577,7 @@ impl Engine for WebKitEngine {
         let page = self.0.page(page)?;
         // SAFETY: On the main thread.
         let started = unsafe { page.view.reload() };
-        page.request(started, false);
+        page.request(started, None, false);
         Ok(())
     }
 
@@ -638,9 +669,14 @@ impl Engine for WebKitEngine {
     }
 
     fn answer_file_chooser(&self, chooser: FileChooserId, files: &[PathBuf]) -> Result<()> {
+        // Checked first, so that the page still waits after a mistake.
+        let url = |file: &PathBuf| NSURL::from_file_path(file).filter(|_| file.is_absolute());
+        let files: Option<Vec<_>> = files.iter().map(url).collect();
+        let files = files
+            .ok_or_else(|| EngineError::InvalidArgument("a file needs its complete path".into()))?;
         let pending = self.0.choosers.borrow_mut().remove(&chooser);
         let (_, pending) = pending.ok_or(EngineError::AlreadyAnswered)?;
-        pending.answer(files);
+        pending.answer(&files);
         Ok(())
     }
 

@@ -19,6 +19,10 @@ use queen_engine_webkit::WebKitEngine;
 use queen_engine_webkit::native::ShellWindow;
 use queen_testkit::{Request, Response, Server, pump_for, run_all, wait_for, wait_until};
 
+mod support;
+
+use support::{kill_page, send_everything_to};
+
 const LIMIT: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
@@ -48,18 +52,23 @@ fn main() -> ExitCode {
         ("04_click_text_key_scroll", click_text_key_scroll),
         ("04_background_input_is_refused", background_input_is_refused),
         ("05_screenshot", screenshot),
+        ("06_crash_is_reported", crash_is_reported),
         ("06_dialogs", dialogs),
         ("06_unanswered_dialog_is_cancelled", unanswered_dialog_is_cancelled),
         ("06_new_window", new_window),
         ("06_popup_without_click_is_blocked", popup_without_click_is_blocked),
         ("06_file_chooser", file_chooser),
+        ("06_bad_file_path_is_an_error", bad_file_path_is_an_error),
         ("06_downloads_are_refused", downloads_are_refused),
         ("07_policy_stops_form_before_sending", policy_stops_form_before_sending),
         ("07_only_web_addresses_load", only_web_addresses_load),
+        ("07_public_site_cannot_reach_local_network", public_site_cannot_reach_local_network),
+        ("07_user_can_reach_local_network", user_can_reach_local_network),
         ("08_temporary_sessions_share_nothing", temporary_sessions_share_nothing),
         ("08_named_session_returns", named_session_returns),
         ("09_old_labels_fail", old_labels_fail),
         ("09_history_gives_new_id", history_gives_new_id),
+        ("09_main_frame_is_the_page_on_screen", main_frame_is_the_page_on_screen),
         ("10_unknown_ids_are_errors", unknown_ids_are_errors),
         ("10_developer_tools_only_in_debug", developer_tools_only_in_debug),
     ])
@@ -319,10 +328,11 @@ fn newer_load_does_not_rename_page() {
     let (server, b) = (Server::start(site), Bench::new());
     let next = server.other_site_url("/slow");
     let wrong: Rc<RefCell<Vec<u64>>> = Rc::default();
-    let delay = Rc::new(Cell::new(0));
+    let (delay, commits) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
     let (weak, log, now) = (Rc::downgrade(&b.engine), wrong.clone(), delay.clone());
-    let (page, bad) = (b.page, next.clone());
-    b.engine.set_event_handler(Box::new(move |_| {
+    let (page, bad, count) = (b.page, next.clone(), commits.clone());
+    b.engine.set_event_handler(Box::new(move |event| {
+        count.set(count.get() + usize::from(matches!(event, Event::Committed { .. })));
         let state = weak.upgrade().and_then(|engine| engine.page_state(page).ok());
         if state.and_then(|s| s.address).is_some_and(|a| a.as_str() == bad) {
             log.borrow_mut().push(now.get());
@@ -342,6 +352,10 @@ fn newer_load_does_not_rename_page() {
         pump_for(Duration::from_millis(5));
     }
     assert_eq!(*wrong.borrow(), Vec::<u64>::new(), "the address was wrong after these delays");
+    // Pages did load meanwhile, and this test does notice the other address.
+    assert!(commits.get() > 30, "only {} pages came on screen", commits.get());
+    b.engine.navigate(b.page, &next).expect("navigate");
+    assert!(wait_until(|| !wrong.borrow().is_empty()));
 }
 
 /// What the engine said about the page at the moment of each event.
@@ -630,6 +644,36 @@ fn screenshot() {
     assert_eq!(part.width / 80, part.height / 60);
 }
 
+/// Everything that waits for the page gets an answer that says what happened.
+fn crash_is_reported() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    let frame = b.main_frame(b.page);
+    let long = Duration::from_secs(30);
+    let script = Rc::new(RefCell::new(None));
+    let put = script.clone();
+    let forever = "await new Promise(() => {})";
+    let reply = Box::new(move |result| *put.borrow_mut() = Some(result));
+    b.engine.run_script(b.page, frame, forever, long, reply);
+    // This one is answered, so the first is waiting in the page now.
+    assert_eq!(b.script("return 1"), "1");
+    assert!(script.borrow().is_none());
+
+    b.events.borrow_mut().clear();
+    kill_page(&b.engine.view(b.page).expect("view"));
+    b.wait_event("crash", |e| matches!(e, Event::PageCrashed { .. }));
+    let result = wait_for("reply", || script.borrow_mut().take());
+    assert_eq!(result.map(Untrusted::into_raw), Err(EngineError::PageCrashed));
+    assert_eq!(b.engine.frames(b.page), Ok(vec![]));
+    assert_eq!(b.script_in(b.page, frame, "return 1"), Err(EngineError::StaleFrame));
+
+    // It can be used again.
+    b.events.borrow_mut().clear();
+    b.engine.reload(b.page).expect("reload");
+    b.wait_loaded(b.page);
+    assert_eq!((b.script("return 1").as_str(), b.address()), ("1", server.url("/a")));
+}
+
 fn next_dialog(b: &Bench) -> (DialogId, String) {
     let event = b.wait_event("dialog", |e| matches!(e, Event::DialogOpened { .. }));
     b.events.borrow_mut().clear();
@@ -732,6 +776,30 @@ fn file_chooser() {
     assert!(chosen);
 }
 
+fn bad_file_path_is_an_error() {
+    let server = page(
+        "<input type=file onchange=\"document.title = this.files.length + this.files[0].name\"
+           oncancel=\"document.title = 'cancelled'\">",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    b.click("input");
+    let event = b.wait_event("chooser", |e| matches!(e, Event::FileChooserOpened { .. }));
+    let Event::FileChooserOpened { chooser, .. } = event else { unreachable!() };
+    let good = std::env::temp_dir().join(format!("queen-bad-{}.txt", std::process::id()));
+    std::fs::write(&good, "1").expect("temporary file");
+    for bad in [vec!["a.txt".into()], vec![good.clone(), "../a.txt".into()]] {
+        let result = b.engine.answer_file_chooser(chooser, &bad);
+        assert!(matches!(result, Err(EngineError::InvalidArgument(_))), "{result:?}");
+    }
+    // The page still waits, so the caller can do it right.
+    b.engine.answer_file_chooser(chooser, std::slice::from_ref(&good)).expect("answer");
+    let name = good.file_name().expect("name").to_string_lossy().into_owned();
+    let chosen = b.title_becomes(&format!("1{name}"));
+    std::fs::remove_file(&good).expect("remove temporary file");
+    assert!(chosen, "{}", b.state(b.page).title.raw());
+}
+
 fn downloads_are_refused() {
     let server = page("<a href=/a download=x.html>save</a>");
     let b = Bench::new();
@@ -775,23 +843,139 @@ fn policy_stops_form_before_sending() {
 }
 
 fn only_web_addresses_load() {
+    // Each click also changes the title, so we know that it reached the link.
     let server = page(
-        "<a id=file href='file:///etc/hosts'>x</a><a id=data href='data:text/html,hi'>x</a>
+        "<body onclick='document.title = event.target.id'>
+         <a id=file href='file:///etc/hosts'>x</a><a id=data href='data:text/html,hi'>x</a>
          <a id=mail href='mailto:a@a.test'>x</a><a id=app href='x-queen-test:1'>x</a>
-         <a id=redirect href='/redirect-file'>x</a>
+         <a id=redirect href='/redirect-file'>x</a><a id=good href='/to?/b'>x</a>
+         <a id=mark href='#mark'>x</a>
+         <iframe src='/a'></iframe>
          <iframe src='data:text/html,frame'></iframe><iframe srcdoc='inline'></iframe>",
     );
     let b = Bench::new();
-    b.open(&server.url("/"));
-    for id in ["#file", "#data", "#mail", "#app", "#redirect"] {
+    for id in ["file", "data", "mail", "app", "redirect"] {
+        b.open(&server.url("/"));
         b.events.borrow_mut().clear();
-        b.click(id);
-        // WebKit itself refuses some of these before it asks us. Both are fine.
-        pump_for(Duration::from_millis(400));
-        assert_eq!(b.address(), server.url("/"), "{id}");
+        b.click(&format!("#{id}"));
+        assert!(b.title_becomes(id), "the click did not reach {id}");
+        if id == "redirect" {
+            // This one goes to the server first.
+            b.wait_event(id, |e| matches!(e, Event::LoadFailed { .. }));
+        }
+        // A link after it still works, so the first one is over by now.
+        b.click("#mark");
+        assert!(wait_until(|| b.address() == server.url("/#mark")), "{id}: {}", b.address());
         assert!(!b.saw(|e| matches!(e, Event::Committed { .. })), "{id}");
     }
-    assert_eq!(b.engine.frames(b.page).expect("frames").len(), 1, "no frame may load");
+    // Only the frame with a web address has loaded.
+    b.open(&server.url("/"));
+    let frames = || b.engine.frames(b.page).expect("frames").len();
+    assert!(wait_until(|| frames() >= 2));
+    b.script("await new Promise((done) => setTimeout(done, 100))");
+    assert_eq!(frames(), 2);
+    // The same kind of click on a web address does load.
+    b.events.borrow_mut().clear();
+    b.click("#good");
+    b.wait_loaded(b.page);
+    assert_eq!(b.address(), server.url("/b"));
+}
+
+/// A public site that tries to reach a program on this Mac, or a device next to it.
+fn local_network_site(r: &Request) -> Response {
+    let port = r.header("Host").and_then(|h| h.split(':').nth(1)).unwrap_or("80").to_owned();
+    let local = format!("http://127.0.0.1:{port}/local");
+    let (path, query) = r.path.split_once('?').unwrap_or((&r.path, ""));
+    match path {
+        "/start" => Response::html(format!(
+            "<title>start</title><body onclick='document.title = event.target.id'>
+             <a id=link href='{local}?link'>x</a>
+             <a id=name href='http://localhost:{port}/local?name'>x</a>
+             <a id=lan href='http://192.168.1.1:{port}/local?lan'>x</a>
+             <a id=window target=_blank href='{local}?window'>x</a>
+             <a id=redirect href='/away?{local}?redirect'>x</a>
+             <a id=good href='http://other.example:{port}/fine'>x</a>
+             <form method=post action='{local}?form'><button id=form>x</button></form>"
+        )),
+        "/frames" => Response::html(format!(
+            "<title>frames</title><iframe src='{local}?frame'></iframe>
+             <iframe src='/away?{local}?frame-redirect'></iframe>
+             <iframe src='http://other.example:{port}/fine?frame'></iframe>"
+        )),
+        "/fetch" => Response::html(format!(
+            "<title>fetch</title><script>fetch('{local}?fetch', {{ mode: 'no-cors' }})
+               .then(() => document.title = 'sent', () => document.title = 'refused')</script>"
+        )),
+        "/away" => Response::redirect(query),
+        "/local" => Response::html("<title>local</title>"),
+        "/fine" => Response::html("<title>fine</title>"),
+        _ => Response::not_found(),
+    }
+}
+
+fn public_site_cannot_reach_local_network() {
+    let (server, b) = (Server::start(local_network_site), Bench::new());
+    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    let public = |path: &str| server.url(path).replace("127.0.0.1", "shop.example");
+    let blocked = |main: bool| {
+        move |e: &Event| {
+            let reason = BlockReason::LocalNetwork;
+            matches!(e, Event::NavigationBlocked { main_frame, reason: r, .. }
+                if *main_frame == main && *r == reason)
+        }
+    };
+    for id in ["link", "name", "lan", "window", "redirect", "form"] {
+        b.open(&public("/start"));
+        assert_eq!(b.address(), public("/start"));
+        b.events.borrow_mut().clear();
+        b.click(&format!("#{id}"));
+        let ok = wait_until(|| b.saw(blocked(true)) || !server.requests("/local").is_empty());
+        assert!(ok, "nothing happened after {id}");
+        assert!(b.saw(blocked(true)), "{id} was not refused");
+    }
+    // Links to other public sites work, so it is not the click.
+    b.click("#good");
+    assert!(b.title_becomes("fine"));
+
+    b.start(b.page, &public("/frames"));
+    wait_for("the good frame", || {
+        server.requests("/fine").into_iter().find(|r| r.path.contains("frame"))
+    });
+    let refused = || b.events.borrow().iter().filter(|e| blocked(false)(e)).count();
+    assert!(wait_until(|| refused() == 2), "{} frames were refused", refused());
+    assert!(server.requests("/local").is_empty(), "{:?}", server.requests("/local"));
+
+    // A known gap: WebKit does not show us the requests of scripts.
+    b.open(&public("/fetch"));
+    assert!(wait_until(|| b.state(b.page).title.raw() != "fetch"));
+    println!("     fetch from a public page to this Mac: {}", b.state(b.page).title.raw());
+}
+
+fn user_can_reach_local_network() {
+    let (server, b) = (Server::start(local_network_site), Bench::new());
+    send_everything_to(&server, &b.engine.view(b.page).expect("view"));
+    let public = |path: &str| server.url(path).replace("127.0.0.1", "shop.example");
+    // Also while a public page is on screen, and also if the local server redirects.
+    for address in [server.url("/local"), server.url(&format!("/away?{}", server.url("/local")))] {
+        b.open(&public("/start"));
+        b.open(&address);
+        assert_eq!(b.address(), server.url("/local"));
+    }
+    // Back is a choice of the user as well.
+    b.open(&public("/start"));
+    b.events.borrow_mut().clear();
+    b.engine.back(b.page).expect("back");
+    b.wait_loaded(b.page);
+    assert_eq!(b.address(), server.url("/local"));
+    // Local pages can open local pages.
+    b.open(&server.url("/start"));
+    b.click("#name");
+    assert!(b.title_becomes("local"));
+    // An address that the user chose may not lead there.
+    let before = server.requests("/local").len();
+    b.start(b.page, &(public("/away?") + &server.url("/local")));
+    b.wait_event("refusal", |e| matches!(e, Event::LoadFailed { requested: true, .. }));
+    assert_eq!(server.requests("/local").len(), before);
 }
 
 fn cookies_sent(server: &Server) -> Vec<Option<String>> {
@@ -885,6 +1069,41 @@ fn history_gives_new_id() {
     b.wait_loaded(b.page);
     assert_ne!(first, b.main_frame(b.page));
     assert_eq!(b.script("return document.title"), "\"A\"");
+}
+
+/// Two sites have two processes, and their messages could arrive in any order. The
+/// main frame must always belong to the document on screen.
+fn main_frame_is_the_page_on_screen() {
+    let (server, b) = (Server::start(site), Bench::new());
+    let sites = [server.url("/named"), server.other_site_url("/named")];
+    for round in 0..60 {
+        let (one, two) = (&sites[round % 2], &sites[(round + 1) % 2]);
+        b.events.borrow_mut().clear();
+        b.start(b.page, &format!("{one}?{round}"));
+        b.wait_event("commit", |e| matches!(e, Event::Committed { .. }));
+        // Leave while the messages of the first page may still be on their way.
+        pump_for(Duration::from_millis(round as u64 % 6));
+        let second = format!("{two}?{round}");
+        b.start(b.page, &second);
+        // Not `LoadFinished`, which could still be that of the first page.
+        let arrived = || b.address() == second && b.state(b.page).main_frame.is_some();
+        assert!(wait_until(arrived), "round {round}: {}", b.address());
+        let events = b.events.borrow();
+        let last = events.iter().rposition(|e| matches!(e, Event::Committed { .. }));
+        let after = &events[last.expect("commit")..];
+        let origins: Vec<_> = after
+            .iter()
+            .filter_map(|e| match e {
+                Event::FrameAdded { origin, main: true, .. } => Some(origin.raw().clone()),
+                _ => None,
+            })
+            .collect();
+        let origin = two.trim_end_matches("/named").to_owned();
+        assert_eq!(origins, [origin], "round {round}: {events:#?}");
+        drop(events);
+        let shown = b.script("return document.title");
+        assert_eq!(shown, format!("\"{two}?{round}\""));
+    }
 }
 
 fn unknown_ids_are_errors() {

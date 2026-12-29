@@ -30,6 +30,8 @@ pub enum EngineError {
     StaleFrame,
     /// The element is gone. Look at the page again.
     StaleElement,
+    /// The process of the page ended before it could answer.
+    PageCrashed,
     /// The dialog or file chooser was already answered or its page is gone.
     AlreadyAnswered,
     SessionInUse,
@@ -51,6 +53,7 @@ impl fmt::Display for EngineError {
             Self::NoSuchPage => write!(f, "the page does not exist"),
             Self::StaleFrame => write!(f, "the document is no longer there"),
             Self::StaleElement => write!(f, "the element is no longer there"),
+            Self::PageCrashed => write!(f, "the page stopped working"),
             Self::AlreadyAnswered => write!(f, "the request is no longer open"),
             Self::SessionInUse => write!(f, "the session still has open pages"),
             Self::TimedOut => write!(f, "it took too long"),

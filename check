@@ -18,6 +18,13 @@ esac
 
 step() { printf '\n== %s\n' "$*"; }
 
+# Asked first, so that nobody waits for the tests before they find out.
+if ! command -v cargo-deny >/dev/null; then
+  echo "cargo-deny is missing. It checks licenses and known vulnerabilities." >&2
+  echo "Install it with:  cargo install cargo-deny --locked" >&2
+  exit 1
+fi
+
 step "Format"
 cargo fmt --all --check
 
@@ -26,7 +33,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 step "Unsafe code only in the WebKit crate"
 if grep -rnE '\bunsafe[[:space:]]*(\{|fn|impl|extern|trait|\()' crates --include='*.rs' \
-  | grep -v '^crates/queen-engine-webkit/src/'; then
+  | grep -v '^crates/queen-engine-webkit/'; then
   echo "These lines must move to crates/queen-engine-webkit." >&2
   exit 1
 fi
@@ -44,13 +51,7 @@ step "Tests"
 cargo test --workspace --locked
 
 step "Dependencies: licenses, vulnerabilities, sources"
-skipped=
-if command -v cargo-deny >/dev/null; then
-  cargo deny --locked check
-else
-  skipped=" The dependency check was SKIPPED: cargo install cargo-deny --locked"
-  echo "$skipped" >&2
-fi
+cargo deny --locked check
 
 if [ -z "$quick" ]; then
   step "Release build: engine tests"
@@ -59,4 +60,4 @@ if [ -z "$quick" ]; then
   cargo test --release --locked --package queen-app --test bundle -- --ignored
 fi
 
-printf '\nAll checks that ran have passed.%s\n' "$skipped"
+printf '\nAll checks%s have passed.\n' "${quick:+ except the release build}"

@@ -26,7 +26,8 @@ pub use error::{EngineError, Feature, LoadError, LoadErrorKind, Result};
 pub use event::{DialogKind, Event, Permission};
 pub use ids::{DialogId, ElementRef, FileChooserId, FrameId, PageId, SessionId};
 pub use policy::{
-    BlockReason, NavigationCause, NavigationDecision, NavigationRequest, check_address,
+    BlockReason, NavigationCause, NavigationDecision, NavigationRequest, Reach, check_address,
+    check_reach,
 };
 pub use types::{
     DialogAnswer, ElementInfo, Image, InputEvent, Key, PageState, Point, Rect, SessionKind,

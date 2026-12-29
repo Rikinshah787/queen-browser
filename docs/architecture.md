@@ -39,7 +39,7 @@ The list is in `docs/research/03-agent.md`, section 9.3. The tests are in `crate
 | 3 | Element positions, visibility, what is at a point | Tested. **Gap:** a point inside a frame gives the frame, not the element in it. Visibility does not see an element that is covered by another; use "what is at a point" for that |
 | 4 | Trusted mouse, keyboard, scroll and text | Tested for the page on screen: click, text, eight keys, vertical scroll. **Gap:** pages in the background give `Unsupported`. No drag, right click or key combinations yet |
 | 5 | Screenshot of the view or an area, with a time limit | Tested |
-| 6 | Events | Tested: navigation, dialog, new window and its closing, file chooser, download. **Gap:** no event when page content changes (`page_change_events` is false). The crash event exists but has no automatic test, because WebKit has no public way to crash a page |
+| 6 | Events | Tested: navigation, dialog, new window and its closing, file chooser, download. **Gap:** no event when page content changes (`page_change_events` is false). A crash is tested too, and scripts that wait for the page get a `PageCrashed` error |
 | 7 | Stop a navigation or form before data leaves | Tested with a form. **Gap:** `fetch` and other requests from scripts are not navigations, and WebKit does not show them to us. They need block lists |
 | 8 | Temporary and named sessions | Tested, also in the finished app |
 | 9 | Stable page and frame identity | Tested. Every new document has a new number, and old numbers give an error |
@@ -56,6 +56,7 @@ Other parts of the interface that return `Unsupported` now: saving downloads.
 - A page can open one window for each click or key press. Without one, it must wait 5 seconds.
 - Sites with a password box from the server (HTTP authentication) do not work.
 - Full screen from a page is off, because a full-screen page could draw a false address bar.
+- A public site cannot open pages, frames, windows or forms on this Mac or in the local network, also not through a redirect. The user can open every address. **Gaps:** scripts can still send requests there with `fetch`, images and the like, because WebKit does not show those to us. This was tried from a page without encryption, and the request arrived. A public host name that leads to a private address is not noticed either. A frame from a public site inside a local page can be redirected to a local address.
 - The browser does not restore tabs, and it has no history, bookmarks or printing yet.
 
 ## Which address is shown

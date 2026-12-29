@@ -18,6 +18,12 @@ use crate::reply::Once;
 const STALE: &str = "queen-stale-document";
 /// `WKErrorJavaScriptInvalidFrameTarget`: the frame no longer exists.
 const INVALID_FRAME: isize = 12;
+/// `WKErrorWebContentProcessTerminated`.
+const PROCESS_ENDED: isize = 2;
+/// `WKErrorJavaScriptResultTypeIsUnsupported`. WebKit also gives this if the process
+/// ends during a script. Our scripts return only text, which is always supported, so
+/// for them it can mean nothing else.
+const UNSUPPORTED_RESULT: isize = 5;
 
 pub struct Target<'a> {
     pub view: &'a WKWebView,
@@ -52,9 +58,10 @@ pub fn run(target: Target<'_>, body: &str, limit: Duration, reply: Reply<String>
     }
 }
 
-/// The address of whatever document is in the main frame now.
-pub fn address(view: &WKWebView, world: &WKContentWorld, reply: Reply<String>) {
-    let source = NSString::from_str("location.href");
+/// The number and the address of the document that is in the main frame now, with a
+/// space between them.
+pub fn document(view: &WKWebView, world: &WKContentWorld, reply: Reply<String>) {
+    let source = NSString::from_str("`${globalThis.__queen?.doc} ${location.href}`");
     let done = text_reply(Duration::from_secs(5), reply);
     // SAFETY: On the main thread. No frame means the main frame, and WebKit copies the block.
     unsafe {
@@ -87,8 +94,10 @@ fn text_reply(limit: Duration, reply: Reply<String>) -> ScriptBlock {
 }
 
 fn script_error(error: &NSError) -> EngineError {
-    if error.code() == INVALID_FRAME {
-        return EngineError::StaleFrame;
+    match error.code() {
+        INVALID_FRAME => return EngineError::StaleFrame,
+        PROCESS_ENDED | UNSUPPORTED_RESULT => return EngineError::PageCrashed,
+        _ => {}
     }
     let key = NSString::from_str("WKJavaScriptExceptionMessage");
     let message = error

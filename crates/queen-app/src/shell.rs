@@ -312,6 +312,9 @@ impl Shell {
             Event::NavigationBlocked { main_frame: true, reason, .. } => {
                 let reason = match reason {
                     BlockReason::Address(reason) => reason.to_string(),
+                    BlockReason::LocalNetwork => {
+                        "a public site may not open addresses on this Mac or in your network".into()
+                    }
                     BlockReason::Policy(reason) => reason,
                 };
                 self.set_message(Some(page), Some(format!("Not opened: {reason}.")));

@@ -7,8 +7,6 @@
 //! WebKit raises an exception if its callback is dropped without a call. These
 //! types answer "cancel" when they are dropped, so that cannot happen.
 
-use std::path::PathBuf;
-
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::Bool;
@@ -74,17 +72,16 @@ impl PendingChooser {
         Self(Some(block))
     }
 
-    pub fn answer(mut self, files: &[PathBuf]) {
+    pub fn answer(mut self, files: &[Retained<NSURL>]) {
         self.finish(files);
     }
 
-    fn finish(&mut self, files: &[PathBuf]) {
+    fn finish(&mut self, urls: &[Retained<NSURL>]) {
         let Some(block) = self.0.take() else { return };
-        let urls: Vec<_> = files.iter().filter_map(NSURL::from_file_path).collect();
         if urls.is_empty() {
             block.call((std::ptr::null_mut(),));
         } else {
-            let array = NSArray::from_retained_slice(&urls);
+            let array = NSArray::from_retained_slice(urls);
             block.call((Retained::as_ptr(&array).cast_mut(),));
         }
     }

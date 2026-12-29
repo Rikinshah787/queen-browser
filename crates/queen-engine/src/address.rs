@@ -5,8 +5,11 @@
 //! Addresses that the browser may load.
 
 use std::fmt;
+use std::net::Ipv4Addr;
 
-use url::Url;
+use url::{Host, Url};
+
+use crate::Reach;
 
 /// An address that is safe to load: `http`, `https` or exactly `about:blank`.
 /// No other scheme can be put in this type.
@@ -67,6 +70,34 @@ impl WebAddress {
         a == b
     }
 
+    /// Where this address leads, as far as its text tells.
+    pub fn reach(&self) -> Reach {
+        match self.0.host() {
+            Some(Host::Ipv4(ip)) => reach_v4(ip),
+            Some(Host::Ipv6(ip)) => match ip.to_ipv4_mapped() {
+                Some(ip) => reach_v4(ip),
+                None if ip.is_loopback() || ip.is_unspecified() => Reach::ThisComputer,
+                None if ip.is_unique_local() || ip.is_unicast_link_local() => Reach::LocalNetwork,
+                None => Reach::Public,
+            },
+            Some(Host::Domain(name)) => {
+                let name = name.trim_end_matches('.');
+                let ends = |end: &str| name.strip_suffix(end).is_some_and(|n| n.ends_with('.'));
+                if name == "localhost" || ends("localhost") {
+                    Reach::ThisComputer
+                } else if !name.contains('.')
+                    || ["local", "internal", "home.arpa"].iter().any(|end| ends(end))
+                {
+                    // Names like `router` exist only in a local network.
+                    Reach::LocalNetwork
+                } else {
+                    Reach::Public
+                }
+            }
+            None => Reach::Public,
+        }
+    }
+
     /// True for `https`. It says nothing about who runs the site.
     pub fn is_encrypted(&self) -> bool {
         self.0.scheme() == "https"
@@ -107,6 +138,18 @@ impl WebAddress {
     }
 }
 
+fn reach_v4(ip: Ipv4Addr) -> Reach {
+    let [a, b, ..] = ip.octets();
+    // `0.x` means this computer. `100.64` to `100.127` is used by providers and VPNs.
+    if ip.is_loopback() || a == 0 {
+        Reach::ThisComputer
+    } else if ip.is_private() || ip.is_link_local() || (a == 100 && (64..128).contains(&b)) {
+        Reach::LocalNetwork
+    } else {
+        Reach::Public
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,6 +184,38 @@ mod tests {
     fn scheme_tricks_do_not_help() {
         for text in ["JaVaScRiPt:alert(1)", " java\nscript:alert(1)", "\tfile:///x"] {
             assert!(WebAddress::parse(text).is_err(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn reach_sees_through_other_spellings() {
+        for (text, reach) in [
+            ("http://127.0.0.1/", Reach::ThisComputer),
+            ("http://127.9.9.9/", Reach::ThisComputer),
+            ("http://2130706433/", Reach::ThisComputer),
+            ("http://0x7f.1/", Reach::ThisComputer),
+            ("http://0.0.0.0/", Reach::ThisComputer),
+            ("http://[::1]/", Reach::ThisComputer),
+            ("http://[::ffff:127.0.0.1]/", Reach::ThisComputer),
+            ("http://LOCALHOST./", Reach::ThisComputer),
+            ("http://a.localhost/", Reach::ThisComputer),
+            ("http://10.1.2.3/", Reach::LocalNetwork),
+            ("http://172.31.0.1/", Reach::LocalNetwork),
+            ("http://192.168.0.1/", Reach::LocalNetwork),
+            ("http://169.254.169.254/", Reach::LocalNetwork),
+            ("http://100.64.0.1/", Reach::LocalNetwork),
+            ("http://[fe80::1]/", Reach::LocalNetwork),
+            ("http://[fd00::1]/", Reach::LocalNetwork),
+            ("http://[::ffff:10.0.0.1]/", Reach::LocalNetwork),
+            ("http://printer.local/", Reach::LocalNetwork),
+            ("http://router/", Reach::LocalNetwork),
+            ("http://172.32.0.1/", Reach::Public),
+            ("http://1.1.1.1/", Reach::Public),
+            ("http://[2606:4700::1]/", Reach::Public),
+            ("http://notlocalhost.test/", Reach::Public),
+            ("http://local.test/", Reach::Public),
+        ] {
+            assert_eq!(ok(text).reach(), reach, "{text}");
         }
     }
 

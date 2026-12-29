@@ -51,8 +51,9 @@ fn site(request: &Request) -> Response {
             "<title>first</title><script>setTimeout(() => location = '/b', 700)</script>",
         ),
         "/greedy" => Response::html(
-            "<title>greedy</title><input id=i><script>
-               addEventListener('keydown', (e) => { e.preventDefault(); document.title = e.key }, true);
+            "<title>greedy</title><input id=i><script>const keys = new Set();
+               addEventListener('keydown', (e) => { e.preventDefault();
+                 keys.add(e.key); document.title = Array.from(keys).join(' ') }, true);
              </script>",
         ),
         "/long" => Response::html(format!("<title>{}</title>", "long title ".repeat(30))),
@@ -170,12 +171,19 @@ fn page_cannot_take_shortcuts() {
     let server = Server::start(site);
     let b = Browser::start(&[server.url("/greedy")]);
     b.wait_titles(&["greedy"]);
+    let plain = |key| b.window.native().sendEvent(&b.key(0, key, NSEventModifierFlags::empty()));
+    // The page does get normal keys, and swallows them.
     b.click_page("#i");
+    assert!(wait_until(|| {
+        plain("a");
+        b.window.tab_titles() == ["a"]
+    }));
     assert!(b.press("t"));
     assert_eq!(b.window.tab_titles().len(), 2);
     assert!(b.press("w"));
-    pump_for(Duration::from_millis(300));
-    assert_eq!(b.window.tab_titles(), ["greedy"], "the page must not see the keys");
+    // The next key that it sees is this one, and it has seen no other.
+    plain("b");
+    b.wait_titles(&["a b"]);
 }
 
 fn page_stays_out_of_the_toolbar() {

@@ -117,7 +117,15 @@ impl Server {
 
 fn serve(stream: TcpStream, handler: &Handler, log: &Mutex<Vec<Request>>) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let mut reader = BufReader::new(stream.try_clone()?);
+    serve_from(BufReader::new(stream.try_clone()?), stream, handler, log)
+}
+
+fn serve_from(
+    mut reader: BufReader<TcpStream>,
+    stream: TcpStream,
+    handler: &Handler,
+    log: &Mutex<Vec<Request>>,
+) -> std::io::Result<()> {
     let mut line = String::new();
     reader.read_line(&mut line)?;
     let mut words = line.split_whitespace().map(str::to_owned);
@@ -132,6 +140,11 @@ fn serve(stream: TcpStream, handler: &Handler, log: &Mutex<Vec<Request>>) -> std
             break;
         };
         request.headers.push((name.to_owned(), value.trim().to_owned()));
+    }
+    if request.method == "CONNECT" {
+        // Used as a proxy. We are also the server at the other end, whatever its name is.
+        stream.try_clone()?.write_all(b"HTTP/1.1 200 x\r\n\r\n")?;
+        return serve_from(reader, stream, handler, log);
     }
     let length = request.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut body = vec![0; length];

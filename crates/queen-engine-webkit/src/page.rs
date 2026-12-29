@@ -17,7 +17,7 @@ use objc2_web_kit::{
     WKContentWorld, WKNavigation, WKUserContentController, WKUserScript, WKUserScriptInjectionTime,
     WKWebViewConfiguration, WKWebsiteDataStore,
 };
-use queen_engine::{SessionId, WebAddress};
+use queen_engine::{NavigationCause, NavigationRequest, Reach, SessionId, WebAddress};
 
 use crate::delegate::Delegate;
 use crate::frames::Frames;
@@ -34,6 +34,8 @@ pub struct Requested {
     pub can_stay: bool,
     /// WebKit has begun to load it.
     pub begun: bool,
+    /// Not known for `back` and `forward`.
+    pub address: Option<WebAddress>,
 }
 
 pub struct Page {
@@ -44,6 +46,8 @@ pub struct Page {
     pub last_window: Cell<Option<(u64, Instant)>>,
     /// The last load that the browser itself started, until it ends.
     pub requested: RefCell<Option<Requested>>,
+    /// The last address of the load that is under way. A redirect comes from there.
+    pub on_the_way: RefCell<Option<WebAddress>>,
     /// How many loads have started.
     pub loads: Cell<u64>,
     /// How many documents have been on screen. Tells old answers from new ones.
@@ -114,6 +118,7 @@ impl Page {
             frames: RefCell::default(),
             last_window: Cell::new(None),
             requested: RefCell::default(),
+            on_the_way: RefCell::default(),
             loads: Cell::new(0),
             commits: Cell::new(0),
             address: RefCell::default(),
@@ -146,9 +151,14 @@ pub fn configuration(
 
 impl Page {
     /// Remembers a load that the browser started.
-    pub fn request(&self, navigation: Option<Retained<WKNavigation>>, can_stay: bool) {
+    pub fn request(
+        &self,
+        navigation: Option<Retained<WKNavigation>>,
+        address: Option<WebAddress>,
+        can_stay: bool,
+    ) {
         *self.requested.borrow_mut() =
-            navigation.map(|navigation| Requested { navigation, can_stay, begun: false });
+            navigation.map(|navigation| Requested { navigation, can_stay, begun: false, address });
     }
 
     /// True if this is the last load that the browser started. Then it has ended.
@@ -160,6 +170,32 @@ impl Page {
             *requested = None;
         }
         ended
+    }
+
+    /// How close to the user the one who wants this navigation is. `None` if it is the
+    /// user, who may open everything.
+    pub fn reach_of(&self, request: &NavigationRequest) -> Option<Reach> {
+        // The pages in the history were allowed when they were new.
+        if matches!(request.cause, NavigationCause::BackForward | NavigationCause::Reload) {
+            return None;
+        }
+        let requested = self.requested.borrow();
+        let by_user = requested.as_ref().filter(|_| request.main_frame);
+        if let Some(address) = by_user.and_then(|requested| requested.address.as_ref())
+            && WebAddress::parse(request.address.raw()).as_ref() == Ok(address)
+        {
+            return None;
+        }
+        let before = self.on_the_way.borrow().as_ref().map(WebAddress::reach);
+        if let Some(before) = before.filter(|_| by_user.is_some()) {
+            // A redirect of the user's load. The page on screen has no part in it.
+            return Some(before);
+        }
+        // A document without a site of its own, like one in a sandbox, counts as the page.
+        let on_screen = || self.address.borrow().as_ref().map(WebAddress::reach);
+        let from = request.from.as_ref().map(WebAddress::reach).or_else(on_screen);
+        let from = from.unwrap_or(Reach::Public);
+        Some(before.filter(|_| request.main_frame).map_or(from, |before| from.min(before)))
     }
 
     /// One window for each click or key press. Someone who uses VoiceOver can click
