@@ -147,6 +147,14 @@ impl TabStrip {
         items.iter().for_each(|item| item.paint());
     }
 
+    /// There is a new icon.
+    pub fn draw_icons(&self) {
+        for item in self.items.borrow().iter() {
+            let shown = item.shown.take();
+            shown.iter().for_each(|tab| item.show(tab));
+        }
+    }
+
     fn new_item(&self, page: PageId) -> Rc<Item> {
         let mtm = self.mtm;
         let title = NSButton::new(mtm);

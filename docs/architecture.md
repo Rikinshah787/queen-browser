@@ -143,6 +143,8 @@ macOS keeps the size and the place of the window in the preferences of the app. 
 
 User names and passwords in addresses are left out. A temporary session (`--temporary-session`, or a second copy of the browser) neither reads nor writes `history`, `bookmarks` and `tabs`. It reads the settings, but does not change the file.
 
+**Icons of sites.** After the first page of a site has loaded, a small script in that page loads its icon from the place that the page names (`icon.js`). No icon service takes part, so nobody else learns which sites are visited. This happens once for each site after a start, and never in a private tab. The process of the page opens the file and hands over 64 by 64 dots, so the browser never reads a picture file that comes from a site. Icons are only in memory.
+
 **Private tabs** share one temporary session of the engine, which ends with the last of them. Then their cookies and site data are gone, and also what the assistant said about them. Windows that their pages open are private, too. Private tabs are not in the history, not in the `tabs` file, and "Reopen Closed Tab" does not know them. The list under the address bar shows no bookmarks and visited pages there, and the History menu no pages, because someone could look at the screen. Two things stay, because the user asks for them: files that were saved, and bookmarks. If the user turns off a protection in a private tab, that ends with the last private tab.
 
 ## Commands

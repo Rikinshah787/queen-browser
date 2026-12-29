@@ -5,18 +5,20 @@
 //! What events of the pages change.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use queen_engine::{
-    BlockReason, DialogAnswer, Event, LoadErrorKind, PageId, Permission, Reach, Untrusted,
-    WebAddress,
+    BlockReason, DialogAnswer, EngineError, Event, LoadErrorKind, PageId, Permission, Reach,
+    Untrusted, WebAddress,
 };
 
 use super::view::{explain, site_name};
-use super::{Command, Message, Shell, forget_request};
+use super::{Command, Message, Shell, Work, forget_request};
 use crate::tabs::{Dialog, Tab};
 
 const MAX_DIALOG_TEXT: usize = 1000;
 const MAX_ERROR_TEXT: usize = 200;
+const ICON_LIMIT: Duration = Duration::from_secs(10);
 
 impl Shell {
     pub(super) fn do_event(&self, event: Event) {
@@ -49,7 +51,10 @@ impl Shell {
                     self.navigate(page, address);
                 }
             }
-            Event::LoadFinished { .. } => self.look_at(page, true),
+            Event::LoadFinished { .. } => {
+                self.look_at(page, true);
+                self.look_for_icon(page);
+            }
             Event::LoadedInPlace { .. } => {
                 self.with_tab(page, forget_request);
             }
@@ -183,6 +188,41 @@ impl Shell {
         drop(state);
         if new_visit {
             self.remember_visit(page);
+        }
+    }
+
+    /// Asks each site once for its icon. Private tabs all have the same sign, so they ask
+    /// nobody.
+    fn look_for_icon(&self, page: PageId) {
+        let Ok(now) = self.engine.page_state(page) else { return };
+        let host = now.address.and_then(|address| address.host());
+        let (Some(host), Some(frame)) = (host, now.main_frame) else { return };
+        let mut state = self.state.borrow_mut();
+        let private = state.tabs.get(page).is_none_or(|tab| tab.private);
+        if private || !state.icons.insert(host.clone()) {
+            return;
+        }
+        drop(state);
+        let me = self.me.clone();
+        let reply = Box::new(move |dots| {
+            if let Some(shell) = me.upgrade() {
+                shell.work(Work::Icon { host, dots });
+            }
+        });
+        self.engine.run_script(page, frame, include_str!("../icon.js"), ICON_LIMIT, reply);
+    }
+
+    pub(super) fn show_icon(&self, host: &str, dots: Result<Untrusted<String>, EngineError>) {
+        match dots {
+            Ok(json) => {
+                if let Ok(dots) = serde_json::from_str::<Vec<u8>>(json.raw()) {
+                    self.window.show_icon(host, &dots);
+                }
+            }
+            // The site has none.
+            Err(EngineError::Script(_)) => {}
+            // The page went on too early, so the next one is asked.
+            Err(_) => drop(self.state.borrow_mut().icons.remove(host)),
         }
     }
 

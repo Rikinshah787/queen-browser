@@ -168,7 +168,7 @@ impl StartView {
         self.count.setStringValue(&NSString::from_str(&blocked));
     }
 
-    fn show_bookmarks(&self, bookmarks: &[Entry]) {
+    pub fn show_bookmarks(&self, bookmarks: &[Entry]) {
         for row in self.tiles.arrangedSubviews() {
             row.removeFromSuperview();
         }
@@ -181,8 +181,12 @@ impl StartView {
                 frames.push(frame);
                 buttons.push(button);
             }
-            let views: Vec<&NSView> = frames.iter().map(|frame| &****frame).collect();
-            let row = layout::row(&views, 6.0, self.mtm);
+            // Empty places, so that a second row is as wide as the first one.
+            let places = shown.len().min(TILES_IN_A_ROW) - entries.len();
+            let places: Vec<_> = (0..places).map(|_| layout::gap(self.mtm)).collect();
+            let views =
+                frames.iter().map(|frame| &****frame).chain(places.iter().map(|gap| &**gap));
+            let row = layout::row(&views.collect::<Vec<&NSView>>(), 6.0, self.mtm);
             // In a narrow window, all of them get smaller.
             row.setDistribution(NSStackViewDistribution::FillEqually);
             self.tiles.addArrangedSubview(&row);
@@ -190,7 +194,7 @@ impl StartView {
         self.buttons.replace(buttons);
     }
 
-    /// A bookmark: the letter tile with the title under it.
+    /// A bookmark: the icon with the title under it.
     fn tile(&self, entry: &Entry) -> (Retained<HoverBox>, Retained<NSButton>) {
         let host = entry.address.host().unwrap_or_default();
         let name = if entry.title.is_empty() { short_host(&host) } else { entry.title.clone() };

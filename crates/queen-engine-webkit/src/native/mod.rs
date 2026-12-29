@@ -18,10 +18,10 @@ mod timer;
 mod window;
 
 pub use action::{StandardAction, click, menu_item, on_action, standard_menu_item};
-pub use color::color;
+pub use color::{color, looks_dark};
 pub use field::{AddressField, FieldEvent};
 pub use hover::HoverBox;
-pub use image::{image_to_png, window_to_png};
+pub use image::{image_of_dots, image_to_png, window_to_png};
 pub use links::{ask_to_be_default_browser, on_open_link};
 pub use signal::on_terminate_signal;
 pub use timer::after;

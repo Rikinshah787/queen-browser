@@ -126,7 +126,18 @@ impl Engine for FakeEngine {
     fn frames(&self, _: PageId) -> Result<Vec<FrameId>> {
         Ok(Vec::new())
     }
-    fn run_script(&self, _: PageId, _: FrameId, _: &str, _: Duration, _: Reply<Untrusted<String>>) {
+    /// The only script of the shell is the one for icons.
+    fn run_script(
+        &self,
+        page: PageId,
+        _: FrameId,
+        _: &str,
+        _: Duration,
+        reply: Reply<Untrusted<String>>,
+    ) {
+        let address = self.page_state(page).ok().and_then(|state| state.address);
+        let gone = address.is_some_and(|address| address.as_str().ends_with("/gone"));
+        reply(if gone { Err(EngineError::StaleFrame) } else { Ok(text("[1,2,3]")) });
     }
     fn find_elements(&self, _: PageId, _: FrameId, _: &str, _: u32, _: Reply<Vec<ElementInfo>>) {}
     fn element_info(&self, _: ElementRef, _: Reply<ElementInfo>) {}
@@ -172,11 +183,15 @@ struct FakeWindow {
     focus: RefCell<String>,
     /// Files that were shown in the Finder.
     files: RefCell<Vec<PathBuf>>,
+    icons: RefCell<Vec<String>>,
 }
 
 impl Window for FakeWindow {
     fn show(&self, view: &ViewModel) {
         *self.view.borrow_mut() = view.clone();
+    }
+    fn show_icon(&self, host: &str, dots: &[u8]) {
+        self.icons.borrow_mut().push(format!("{host} {dots:?}"));
     }
     fn page_opened(&self, _: PageId) {}
     fn page_closing(&self, _: PageId) {}
@@ -325,6 +340,22 @@ fn links_of_other_programs_open_in_front() {
     let opened = s.engine.calls.borrow().clone();
     assert!(opened.len() == 3 && opened[0].ends_with(" https://a.test/"), "{opened:?}");
     assert!(opened[2] == format!("open {} https://c.test/", s.active()), "{opened:?}");
+}
+
+#[test]
+fn each_site_is_asked_once_for_its_icon() {
+    let s = start(&["https://a.test/", "https://b.test/"]);
+    s.shell.run(Command::NewPrivateTab);
+    let load = |page, address| {
+        s.engine.change(page, |state| state.main_frame = Some(FrameId::from_raw(1)));
+        s.engine.finish(page, address, "");
+    };
+    load(ONE, "https://a.test/gone");
+    load(ONE, "https://a.test/");
+    load(ONE, "https://a.test/2");
+    load(TWO, "https://b.test/");
+    load(s.page(2), "https://private.test/");
+    assert_eq!(*s.window.icons.borrow(), ["a.test [1, 2, 3]", "b.test [1, 2, 3]"]);
 }
 
 #[test]
