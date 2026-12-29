@@ -15,11 +15,11 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSBox, NSBoxType, NSButton, NSColor, NSFont, NSLayoutConstraintOrientation, NSLineBreakMode,
-    NSTextField, NSView,
+    NSResponder, NSTextField, NSView,
 };
 use objc2_foundation::{NSSize, NSString};
 use queen_engine::{DialogAnswer, DialogId, DialogKind};
-use queen_engine_webkit::native::{after, click, on_action};
+use queen_engine_webkit::native::{AddressField, after, click, on_action};
 
 use super::{Commands, layout};
 use crate::shell::Command;
@@ -35,7 +35,7 @@ pub struct DialogPanel {
     frame: Retained<NSBox>,
     heading: Retained<NSTextField>,
     text: Retained<NSTextField>,
-    input: Retained<NSTextField>,
+    input: Retained<AddressField>,
     accept: Retained<NSButton>,
     cancel: Retained<NSButton>,
     /// No more questions from this site.
@@ -59,11 +59,17 @@ impl DialogPanel {
             cell.setTruncatesLastVisibleLine(true);
         }
         layout::resist(&text, 1.0, 1.0);
-        let input = NSTextField::new(mtm);
+        let input = AddressField::new(mtm);
+        // Return answers. Clicking elsewhere does not.
+        if let Some(cell) = input.cell() {
+            cell.setSendsActionOnEndEditing(false);
+        }
         let accept = NSButton::new(mtm);
         accept.setTitle(&NSString::from_str("OK"));
+        accept.setKeyEquivalent(&NSString::from_str("\r"));
         let cancel = NSButton::new(mtm);
         cancel.setTitle(&NSString::from_str("Cancel"));
+        cancel.setKeyEquivalent(&NSString::from_str("\u{1b}"));
         let stop = NSButton::new(mtm);
         stop.setTitle(&NSString::from_str("Stop these questions"));
 
@@ -85,6 +91,11 @@ impl DialogPanel {
                 send.send(Command::AnswerDialog(dialog, DialogAnswer::Cancel));
             }
         });
+
+        // In the field, the keys mean the same. A button that does not work yet ignores them.
+        let (ok, no) = (accept.clone(), cancel.clone());
+        on_action(&input, move || click(&ok));
+        input.on_cancel(move || click(&no));
 
         let (send, current) = (commands.clone(), shown.clone());
         on_action(&stop, move || {
@@ -156,6 +167,21 @@ impl DialogPanel {
         }
     }
 
+    pub(super) fn is_open(&self) -> bool {
+        !self.frame.isHidden()
+    }
+
+    /// Now Return means OK, and Escape means Cancel. The answer to a prompt can be typed.
+    pub(super) fn take_keyboard(&self) {
+        if let Some(window) = self.frame.window() {
+            let field: Option<&NSResponder> = match self.input.isHidden() {
+                true => None,
+                false => Some(&self.input),
+            };
+            window.makeFirstResponder(field);
+        }
+    }
+
     fn delay_buttons(&self, id: DialogId) {
         let buttons = [self.accept.clone(), self.cancel.clone(), self.stop.clone()];
         buttons.iter().for_each(|button| button.setEnabled(false));
@@ -171,7 +197,7 @@ impl DialogPanel {
     pub fn texts(&self) -> Option<(String, String)> {
         let texts =
             || (self.heading.stringValue().to_string(), self.text.stringValue().to_string());
-        (!self.frame.isHidden()).then(texts)
+        self.is_open().then(texts)
     }
 
     pub fn panel(&self) -> &NSView {
@@ -193,7 +219,7 @@ impl DialogPanel {
 
     /// The buttons work. They do not in the first moment of a question.
     pub fn is_ready(&self) -> bool {
-        !self.frame.isHidden() && self.accept.isEnabled()
+        self.is_open() && self.accept.isEnabled()
     }
 
     /// False if the button is not there.

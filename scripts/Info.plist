@@ -21,7 +21,12 @@
 	<string>public.app-category.productivity</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- macOS marks every file that we save, and checks a program before it first runs. -->
+	<key>LSFileQuarantineEnabled</key>
 	<true/>
 	<!-- Web pages may use plain http: many sites still have no https, and the
 	     toolbar says "Not secure" for them. This holds only for web views. The

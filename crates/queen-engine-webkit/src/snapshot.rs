@@ -13,6 +13,7 @@ use objc2_foundation::{NSError, NSPoint, NSRect, NSSize};
 use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
 use queen_engine::{EngineError, Image, Rect, Reply};
 
+use crate::input::zoom;
 use crate::native::image_to_png;
 use crate::reply::Once;
 
@@ -26,7 +27,9 @@ pub fn take(
     // SAFETY: A plain constructor, on the main thread.
     let configuration = unsafe { WKSnapshotConfiguration::new(mtm) };
     if let Some(area) = area {
-        let rect = NSRect::new(NSPoint::new(area.x, area.y), NSSize::new(area.width, area.height));
+        let zoom = zoom(view);
+        let size = NSSize::new(area.width * zoom, area.height * zoom);
+        let rect = NSRect::new(NSPoint::new(area.x * zoom, area.y * zoom), size);
         // SAFETY: A plain setter. WebKit limits the area to the view.
         unsafe { configuration.setRect(rect) };
     }

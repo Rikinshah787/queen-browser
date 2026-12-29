@@ -173,6 +173,7 @@ I tried to get WebRTC back in 13 ways: the page itself, its older name, ten kind
 | **Script that removes it**, in every frame | **0** | Video calls fail |
 | Apple's Lockdown setting for one page (public) | **0** | Video calls fail, and service workers failed too. It also turns off other features and slows scripts [S: Apple's headers, in part] |
 
+- **Added on 2026-12-29: the script alone is not enough.** WebKit runs no script in the first, empty document of a frame that has an address. With `f.src = '/x'` set before the frame is added, a page can take `RTCPeerConnection` from there at once, and packets get out [M]. My 13 ways did not include this: way 11 set the address later. The product now also turns off a private setting of WebKit, and tests this way too. See "Private parts of WebKit" in `docs/architecture.md`. A pop-up shares this setting with the page that opened it: when I gave a pop-up for `about:blank` its own settings object, WebKit crashed the whole browser [M].
 - **Workers** never had WebRTC, even with no protection [M]. So the worker route does not exist today.
 - **Not tested:** a pop-up that opens after a click (pop-ups without a click were blocked), and future WebKit versions. The test must run again after each macOS update.
 - **What a user would lose:** calls in the browser. My test call worked normally and failed with an error under every method [M]. Services such as Google Meet, and some screen sharing and live video, need WebRTC [I]. A site can also notice that it is missing [I].

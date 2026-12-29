@@ -119,6 +119,14 @@ impl WebAddress {
         })
     }
 
+    /// True if the host is one of these names, or a subdomain of one. See
+    /// [`crate::Exceptions`].
+    pub fn is_covered_by(&self, names: &[String]) -> bool {
+        let host = self.0.host_str().unwrap_or_default();
+        let ends = |name: &str| host.strip_suffix(name).is_some_and(|rest| rest.ends_with('.'));
+        names.iter().any(|name| host == name || ends(name))
+    }
+
     /// The address for our own interface. A user name in the address is left out,
     /// because `https://bank.com@evil.com` goes to `evil.com`.
     pub fn display(&self) -> String {
@@ -184,6 +192,19 @@ mod tests {
     fn scheme_tricks_do_not_help() {
         for text in ["JaVaScRiPt:alert(1)", " java\nscript:alert(1)", "\tfile:///x"] {
             assert!(WebAddress::parse(text).is_err(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn names_cover_their_subdomains_only() {
+        let names = ["shop.test".to_owned(), "a.b.test".to_owned()];
+        for text in ["https://shop.test/", "http://shop.test:81/x", "https://x.y.shop.test/"] {
+            assert!(ok(text).is_covered_by(&names), "{text}");
+        }
+        for text in
+            ["https://myshop.test/", "https://b.test/", "https://shop.test.evil/", "about:blank"]
+        {
+            assert!(!ok(text).is_covered_by(&names), "{text}");
         }
     }
 

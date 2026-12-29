@@ -4,6 +4,7 @@
 
 //! A very small web server on 127.0.0.1 that remembers every request.
 
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -107,6 +108,12 @@ impl Server {
         format!("127.0.0.1:{}", self.port)
     }
 
+    /// Every `host:port` that a browser wanted to reach through this server as a proxy.
+    pub fn proxied_hosts(&self) -> BTreeSet<String> {
+        let log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        log.iter().filter(|r| r.method == "CONNECT").map(|r| r.path.clone()).collect()
+    }
+
     /// Requests for one path, without the query.
     pub fn requests(&self, path: &str) -> Vec<Request> {
         let log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
@@ -142,6 +149,7 @@ fn serve_from(
         request.headers.push((name.to_owned(), value.trim().to_owned()));
     }
     if request.method == "CONNECT" {
+        log.lock().unwrap_or_else(PoisonError::into_inner).push(request);
         // Used as a proxy. We are also the server at the other end, whatever its name is.
         stream.try_clone()?.write_all(b"HTTP/1.1 200 x\r\n\r\n")?;
         return serve_from(reader, stream, handler, log);

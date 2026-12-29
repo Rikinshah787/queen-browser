@@ -1,7 +1,9 @@
 // Reads pages without a window: process start until the last answer. See README.md
 //   node headless.mjs queen="/path/to/Queen Browser.app" [runs] [pages] [at once]
 import { spawn } from 'node:child_process'
-import { browser, launch, serve, summary, compare, random, shuffle, hardware, power, meter, save, sleep, now, HERE } from './lib.mjs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { browser, launch, serve, summary, compare, random, shuffle, hardware, power, meter, save, sleep, now, HERE, WORK } from './lib.mjs'
 
 const [ours, runs = 5, pages = 100, atOnce = 4] = process.argv.slice(2)
 const READ = 'document.body.innerText', seed = Date.now() % 1e9, rnd = random(seed), s = await serve(HERE)
@@ -16,21 +18,27 @@ async function chromium(b, urls) { // The usual way: a few tabs that go from pag
     return { ms: now() - i.t0, out }
   } finally { await i.close() }
 }
-async function queen(b, urls) {
-  const t0 = now(), p = spawn(b.exe, ['--headless', `--at-once=${atOnce}`, `--script=return ${READ}`, ...urls]); let text = ''
-  p.stdout.on('data', d => text += d); await new Promise(r => p.once('close', r))
-  const ms = now() - t0, got = new Map(text.trim().split('\n').map(l => JSON.parse(l)).map(l => [l.address, l.result])); return { ms, out: urls.map(u => got.get(u)) }
+const output = async (b, args) => { const t0 = now(), p = spawn(b.exe, args, { stdio: ['ignore', 'pipe', 'ignore'] }); let text = ''; p.stdout.on('data', d => text += d); await new Promise(r => p.once('close', r)); return { ms: now() - t0, text } }
+async function dump(b, urls) { // What Chrome itself offers for one page. Brave ended after 32 seconds without an answer
+  const profile = mkdtempSync(join(WORK, 'profile-dump-')), { ms, text } = await output(b, ['--headless', `--user-data-dir=${profile}`, '--no-first-run', '--use-mock-keychain', '--dump-dom', ...urls])
+  rmSync(profile, { recursive: true, force: true, maxRetries: 9, retryDelay: 200 })
+  return { ms, out: [text.replace(/<(script|title)>.*?<\/\1>/gs, '').replace(/<\/div>/g, '\n').replace(/<[^>]*>/g, '')] }
 }
-const list = ['chrome', 'brave', ours].map(browser), rows = []
-for (let run = 0; run < runs; run++) for (const count of [1, +pages]) for (const b of shuffle(list, rnd)) {
-  await sleep(3000)
-  const urls = Array.from({ length: count }, (_, k) => `${s.url}/p${k + 1}`), stop = meter(), { ms, out } = await (b.chromium ? chromium : queen)(b, urls)
-  const row = { browser: b.name, count, ms: Math.round(ms), correct: out.filter((t, k) => t?.trim() === answer(k + 1)).length, otherCoresInclHelpers: stop(new Set()), ...power() }
-  rows.push(row); console.log(row.browser, count, 'pages', row.ms, 'ms', row.correct, 'correct')
+async function queen(b, urls) {
+  const { ms, text } = await output(b, ['--headless', `--at-once=${atOnce}`, `--script=return ${READ}`, ...urls])
+  const got = new Map(text.trim().split('\n').map(l => JSON.parse(l)).map(l => [l.address, l.result])); return { ms, out: urls.map(u => got.get(u)) }
+}
+const list = ['chrome', 'brave', ours].map(browser), counts = [1, +pages], rows = [], result = {}
+const entrants = count => list.flatMap(b => !b.chromium ? [[b.name, b, queen]] : [[b.name, b, chromium], ...(count === 1 && b.name === 'chrome' ? [[`${b.name} --dump-dom`, b, dump]] : [])])
+for (let run = 0; run < runs; run++) for (const count of counts) for (const [name, b, read] of shuffle(entrants(count), rnd)) {
+  const stop = meter(); await sleep(3000)
+  const background = stop(), urls = Array.from({ length: count }, (_, k) => `${s.url}/p${k + 1}`), { ms, out } = await read(b, urls), state = power()
+  const correct = out.filter((t, k) => t?.trim() === answer(k + 1)).length, valid = correct === count && background <= 1 && state.power === 'mains' && !state.lowPowerMode && !state.thermalWarning // the same rules as run.mjs
+  rows.push({ name, count, ms: Math.round(ms), correct, valid, backgroundCoresBefore: background, ...state }); console.log(name, count, 'pages', Math.round(ms), 'ms', correct, 'correct', valid ? 'valid' : `NOT VALID, background ${background}`)
 }
 s.close()
-const result = {}
-for (const count of [1, +pages]) { const of = n => summary(rows.filter(r => r.browser === n && r.count === count && r.correct === count).map(r => r.ms)); const q = of(list[2].name)
-  result[count] = Object.fromEntries(list.map(b => [b.name, { ...of(b.name), ...(b.chromium && { ours: compare(q, of(b.name), false) }) }])) }
-console.log(JSON.stringify(result, null, 1))
-save(`${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}-headless.json`, { test: 'headless', unit: 'ms', seed, pages: +pages, atOnce: +atOnce, hardware: hardware(), browsers: list.map(({ name, version }) => ({ name, version })), result, rows })
+const valid = (name, count) => rows.filter(r => r.valid && r.name === name && r.count === count).map(r => r.ms), queenName = list[2].name
+for (const count of counts) result[count] = Object.fromEntries(entrants(count).map(([name]) => [name, { ...summary(valid(name, count)), ...(name !== queenName && { ours: compare(summary(valid(queenName, count)), summary(valid(name, count)), false) }) }]))
+const status = counts.every(count => entrants(count).every(([name]) => valid(name, count).length >= 5)) ? 'FINAL' : 'PROVISIONAL: do not publish as a result'
+console.log(JSON.stringify(result, null, 1), status)
+save(`${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}-headless.json`, { test: 'headless', unit: 'ms from process start to the last answer', status, seed, atOnce: +atOnce, hardware: hardware(), browsers: list.map(({ name, version }) => ({ name, version })), result, rows })

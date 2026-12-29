@@ -7,27 +7,29 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use block2::RcBlock;
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadMarker, Message};
 use objc2_app_kit::NSView;
 use objc2_foundation::{NSError, NSString, NSURL, NSURLRequest};
 use objc2_web_kit::{
-    WKContentRuleList, WKContentWorld, WKFrameInfo, WKNavigation, WKWebView,
-    WKWebViewConfiguration, WKWebsiteDataStore,
+    WKContentRuleList, WKContentWorld, WKDownload, WKFindConfiguration, WKFindResult, WKFrameInfo,
+    WKNavigation, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
 };
 use queen_engine::*;
 
 use crate::delegate::Delegate;
+use crate::download::Downloads;
 use crate::frames::Frame;
 use crate::native::after;
 use crate::page::{self, Page};
 use crate::pending::{PendingChooser, PendingDialog};
 use crate::reply::Once;
-use crate::{block, elements, input, script, session, snapshot};
+use crate::{block, elements, input, print, script, session, snapshot, trackers};
 
 /// How long the page on screen may delay a load that the user started.
 const BEGIN_LIMIT: Duration = Duration::from_secs(2);
@@ -41,8 +43,13 @@ const CONFIRM_LIMIT: Duration = Duration::from_millis(500);
 pub const DEVELOPER_TOOLS: bool = cfg!(debug_assertions);
 
 const ELEMENT_LIMIT: Duration = Duration::from_secs(5);
+const FIND_LIMIT: Duration = Duration::from_secs(5);
+
+/// A page can invent hosts without end, so the count of blocked trackers stops here.
+const MAX_BLOCKED: usize = 1000;
 
 type Policy = dyn Fn(&NavigationRequest) -> NavigationDecision;
+type OnFullScreen = Rc<dyn Fn(PageId)>;
 
 /// System WebKit behind the engine interface.
 pub struct WebKitEngine(Rc<Inner>);
@@ -57,9 +64,15 @@ pub struct Inner {
     mtm: MainThreadMarker,
     world: Retained<WKContentWorld>,
     blocked: Retained<WKContentRuleList>,
+    /// Missing until WebKit has compiled it.
+    trackers: RefCell<Option<Retained<WKContentRuleList>>>,
+    exceptions: RefCell<Exceptions>,
+    pub downloads: Downloads,
     next_id: Cell<u64>,
     handler: RefCell<Rc<dyn Fn(Event)>>,
     policy: RefCell<Rc<Policy>>,
+    /// Hears of every change if pages may fill the screen.
+    on_full_screen: RefCell<Option<OnFullScreen>>,
     // Dialogs and choosers come before the pages, so that they are answered first
     // when the engine is dropped.
     dialogs: RefCell<HashMap<DialogId, (PageId, PendingDialog)>>,
@@ -72,19 +85,64 @@ impl WebKitEngine {
     pub fn new(mtm: MainThreadMarker) -> Self {
         // SAFETY: On the main thread, with a valid name.
         let world = unsafe { WKContentWorld::worldWithName(&NSString::from_str("queen"), mtm) };
-        Self(Rc::new_cyclic(|this| Inner {
+        let engine = Self(Rc::new_cyclic(|this| Inner {
             this: this.clone(),
             mtm,
             world,
-            blocked: block::compile(mtm),
+            blocked: block::local_network(mtm),
+            trackers: RefCell::default(),
+            exceptions: RefCell::default(),
+            downloads: Downloads::default(),
             next_id: Cell::new(1),
             handler: RefCell::new(Rc::new(|_| {})),
             policy: RefCell::new(Rc::new(|_| NavigationDecision::Allow)),
+            on_full_screen: RefCell::default(),
             dialogs: RefCell::default(),
             choosers: RefCell::default(),
             pages: RefCell::default(),
             sessions: RefCell::default(),
-        }))
+        }));
+        let weak = engine.0.this.clone();
+        trackers::when_ready(mtm, move |list| {
+            let Some(engine) = weak.upgrade() else { return };
+            *engine.trackers.borrow_mut() = list.map(|list| list.retain());
+            for page in engine.pages.borrow().values() {
+                engine.guard(page, page.address.borrow().as_ref());
+            }
+            // Now `blocks_trackers` has another answer.
+            let pages: Vec<_> = engine.pages.borrow().keys().copied().collect();
+            pages.into_iter().for_each(|page| engine.emit(Event::StateChanged { page }));
+        });
+        engine
+    }
+
+    /// Waits until trackers are blocked. That takes some seconds after the list has changed,
+    /// and no time after that. False if there is no list.
+    pub fn wait_for_trackers(&self) -> bool {
+        trackers::wait()
+    }
+
+    /// Lets pages that open from now on fill the screen after the user did something. The caller
+    /// must tell the user which site it is, because such a page can draw a false address bar.
+    /// `changed` is called when it begins and ends.
+    pub fn allow_full_screen(&self, changed: impl Fn(PageId) + 'static) {
+        *self.0.on_full_screen.borrow_mut() = Some(Rc::new(changed));
+    }
+
+    /// True from the moment when it begins until it begins to end.
+    pub fn is_full_screen(&self, page: PageId) -> bool {
+        self.0.page(page).is_ok_and(|page| page.view.is_full_screen())
+    }
+
+    /// True when it has also ended on screen.
+    pub fn is_full_screen_over(&self, page: PageId) -> bool {
+        self.0.page(page).is_ok_and(|page| page.view.is_full_screen_over())
+    }
+
+    pub fn leave_full_screen(&self, page: PageId) {
+        if let Ok(page) = self.0.page(page) {
+            page.view.leave_full_screen();
+        }
     }
 
     /// The native view of a page. Only the window code needs this, to put the
@@ -119,24 +177,33 @@ impl Inner {
         let page = request.page;
         // A closed page can still try something for a moment.
         let Ok(from) = self.page(page) else { return false };
-        let mut decision = check_address(request.address.raw());
-        if let Ok(to) = WebAddress::parse(request.address.raw())
-            && let Some(reach) = from.reach_of(&request)
-        {
-            decision = check_reach(reach, &to);
+        let raw = request.address.raw();
+        let mut decision = check_address(raw);
+        let to = WebAddress::parse(raw).ok();
+        if let (Some(to), Some(reach)) = (&to, from.reach_of(&request)) {
+            decision = check_reach(reach, to);
+        }
+        // Many sites make a file in the page itself. It can be saved, but never shown.
+        if download && ["blob:", "data:"].iter().any(|scheme| raw.starts_with(scheme)) {
+            decision = NavigationDecision::Allow;
         }
         if decision == NavigationDecision::Allow {
-            if download {
-                let address = request.address;
-                self.download_blocked(page, address, None, request.main_frame);
-                return false;
-            }
             let policy = self.policy.borrow().clone();
             decision = policy(&request);
         }
         let NavigationDecision::Block(reason) = decision else {
+            from.note_start();
+            if download {
+                return self.may_save(page, request.address, None, request.main_frame);
+            }
             if request.main_frame && !new_window {
-                *from.on_the_way.borrow_mut() = WebAddress::parse(request.address.raw()).ok();
+                // The next document can get its own process, with the settings of this moment.
+                self.guard_calls(&from, to.as_ref());
+                if request.cause == NavigationCause::BackForward {
+                    // A page that WebKit kept in memory comes back without a response.
+                    self.guard(&from, to.as_ref());
+                }
+                *from.on_the_way.borrow_mut() = to;
             }
             return true;
         };
@@ -149,16 +216,97 @@ impl Inner {
         false
     }
 
-    pub fn download_blocked(
+    /// If this file may be saved. Otherwise it tells the host application.
+    pub fn may_save(
         &self,
         id: PageId,
         address: Untrusted<String>,
         file_name: Option<Untrusted<String>>,
         main_frame: bool,
-    ) {
-        let Ok(page) = self.page(id) else { return };
+    ) -> bool {
+        let Ok(page) = self.page(id) else { return false };
+        // Only a server suggests a name. Without one, a link in the page wants to save a file.
+        let answer = main_frame && file_name.is_some();
+        if self.downloads.folder.borrow().is_some() && page.may_save(answer) {
+            return true;
+        }
         let expected = main_frame || page.view.was_just_used();
         self.emit(Event::DownloadBlocked { page: id, address, file_name, expected });
+        false
+    }
+
+    pub fn save(&self, page: PageId, download: &WKDownload) {
+        self.downloads.start(self.this.clone(), page, download);
+    }
+
+    /// A document from this address is about to replace the one on screen.
+    pub fn arrives(&self, id: PageId, address: &str) {
+        if let Ok(page) = self.page(id) {
+            self.guard(&page, WebAddress::parse(address).ok().as_ref());
+        }
+    }
+
+    /// Allows video calls if the user wants them on the site at `address`. A window shares
+    /// this with the page that opened it, so the last load in one of the two decides. A page
+    /// that is already there keeps what it has.
+    fn guard_calls(&self, page: &Page, address: Option<&WebAddress>) {
+        let sites = &self.exceptions.borrow().calls;
+        // `about:blank` belongs to the site that opened it.
+        if !address.is_some_and(WebAddress::is_blank) {
+            page.allow_calls(address.is_some_and(|address| address.is_covered_by(sites)));
+        }
+    }
+
+    /// Puts the tracker list on a page, or takes it off if the user wants no blocking on the
+    /// site at `address`.
+    fn guard(&self, page: &Page, address: Option<&WebAddress>) {
+        let list = self.trackers.borrow();
+        let Some(list) = &*list else { return };
+        let sites = &self.exceptions.borrow().trackers;
+        let on = !address.is_some_and(|address| address.is_covered_by(sites));
+        if page.guarded.replace(on) == on {
+            return;
+        }
+        // SAFETY: Plain setters, on the main thread.
+        unsafe {
+            if on {
+                page.scripts.addContentRuleList(list);
+            } else {
+                page.scripts.removeContentRuleList(list);
+            }
+        }
+    }
+
+    /// An element could not load something from `host`. If that is a tracker on our list, it
+    /// was blocked.
+    pub fn element_failed(&self, id: PageId, main: bool, document: String, host: &str) {
+        let Some(tracker) = trackers::find(host) else { return };
+        let count = move |engine: &Self, page: &Page| {
+            // WebKit blocks nothing in the pages of the tracker's own site.
+            let site = tracker.rmatch_indices('.').nth(1).map_or(0, |(dot, _)| dot + 1);
+            let site = [tracker[site..].to_owned()];
+            let own = page.address.borrow().as_ref().is_some_and(|a| a.is_covered_by(&site));
+            let mut blocked = page.blocked.borrow_mut();
+            let known = blocked.contains(&tracker) || blocked.len() >= MAX_BLOCKED;
+            if page.guarded.get() && !own && !known {
+                blocked.push(tracker);
+                drop(blocked);
+                engine.emit(Event::StateChanged { page: id });
+            }
+        };
+        if main {
+            // As in `frame_added`: the message can come from a document that is gone.
+            return self.ask_document(id, move |engine, page, on_screen| {
+                if on_screen == document {
+                    count(engine, page);
+                }
+            });
+        }
+        if let Ok(page) = self.page(id)
+            && page.frames.borrow().has(&document)
+        {
+            count(self, &page);
+        }
     }
 
     pub fn failed(
@@ -171,6 +319,8 @@ impl Inner {
         let Ok(page) = self.page(id) else { return };
         let requested = page.end_request(navigation);
         *page.on_the_way.borrow_mut() = None;
+        self.guard(&page, page.address.borrow().as_ref());
+        self.guard_calls(&page, page.address.borrow().as_ref());
         self.emit(Event::LoadFailed { page: id, committed, requested, error });
     }
 
@@ -242,8 +392,13 @@ impl Inner {
         let Ok(page) = self.page(id) else { return };
         page.end_request(navigation);
         *page.on_the_way.borrow_mut() = None;
+        page.view.leave_full_screen();
+        if !self.exceptions.borrow().calls.is_empty() {
+            page.repeat_settings();
+        }
         page.commits.set(page.commits.get() + 1);
         page.frames.borrow_mut().clear();
+        page.blocked.borrow_mut().clear();
         *page.address.borrow_mut() = None;
         page.unconfirmed.set(false);
         self.cancel_requests(id);
@@ -315,14 +470,31 @@ impl Inner {
     fn set_address(&self, page: &Page, id: PageId, address: WebAddress) {
         let changed = page.address.borrow().as_ref() != Some(&address);
         if changed {
+            self.guard(page, Some(&address));
             *page.address.borrow_mut() = Some(address);
             page.unconfirmed.set(false);
             self.emit(Event::StateChanged { page: id });
         }
     }
 
+    pub fn full_screen_changed(&self, id: PageId) {
+        // A page can bring the assistant to press a button, but only the user may start this.
+        if let Ok(page) = self.page(id)
+            && page.view.ivars().by_assistant.get()
+        {
+            page.view.leave_full_screen();
+        }
+        let changed = self.on_full_screen.borrow().clone();
+        if let Some(changed) = changed {
+            changed(id);
+        }
+    }
+
     pub fn crashed(&self, id: PageId) {
         if let Ok(page) = self.page(id) {
+            page.view.leave_full_screen();
+            // WebKit does not tell us if it was the one who ended it.
+            self.full_screen_changed(id);
             page.frames.borrow_mut().clear();
             self.cancel_requests(id);
             self.emit(Event::PageCrashed { page: id });
@@ -394,10 +566,17 @@ impl Inner {
     ) -> PageId {
         let id = PageId::from_raw(self.next());
         let delegate = Delegate::new(self.this.clone(), id, self.mtm);
+        let full_screen = self.on_full_screen.borrow().is_some();
+        let (world, mtm) = (&self.world, self.mtm);
         let page =
-            Page::new(session, configuration, &self.world, delegate, opened_by_page, self.mtm);
+            Page::new(session, configuration, world, delegate, opened_by_page, full_screen, mtm);
         // SAFETY: On the main thread, before the page loads anything.
         unsafe { page.scripts.addContentRuleList(&self.blocked) };
+        page.set_scripts(&self.world, &self.exceptions.borrow().calls);
+        self.guard(&page, None);
+        if !opened_by_page {
+            self.guard_calls(&page, None);
+        }
         self.pages.borrow_mut().insert(id, Rc::new(page));
         id
     }
@@ -431,13 +610,14 @@ impl Inner {
         kind: DialogKind,
         message: Untrusted<String>,
         origin: Untrusted<String>,
+        main_frame: bool,
     ) {
         if self.page(page).is_err() {
             return;
         }
         let dialog = DialogId::from_raw(self.next());
         self.dialogs.borrow_mut().insert(dialog, (page, pending));
-        self.emit(Event::DialogOpened { page, dialog, kind, message, origin });
+        self.emit(Event::DialogOpened { page, dialog, kind, message, origin, main_frame });
     }
 
     pub fn open_chooser(
@@ -591,6 +771,7 @@ impl Engine for WebKitEngine {
             can_go_back,
             can_go_forward,
             main_frame: page.frames.borrow().main(),
+            blocked: page.blocked.borrow().iter().map(ToString::to_string).collect(),
         })
     }
 
@@ -730,6 +911,70 @@ impl Engine for WebKitEngine {
         let (_, pending) = pending.ok_or(EngineError::AlreadyAnswered)?;
         pending.answer(&files);
         Ok(())
+    }
+
+    fn blocks_trackers(&self) -> Option<bool> {
+        trackers::is_ready()
+    }
+
+    fn set_exceptions(&self, mut exceptions: Exceptions) {
+        for name in exceptions.trackers.iter_mut().chain(&mut exceptions.calls) {
+            if let Some((host, _port)) = name.rsplit_once(':') {
+                *name = host.to_owned();
+            }
+        }
+        *self.0.exceptions.borrow_mut() = exceptions;
+        for page in self.0.pages.borrow().values() {
+            page.set_scripts(&self.0.world, &self.0.exceptions.borrow().calls);
+            self.0.guard(page, page.address.borrow().as_ref());
+            self.0.guard_calls(page, page.address.borrow().as_ref());
+        }
+    }
+
+    fn set_download_folder(&self, folder: Option<PathBuf>) {
+        *self.0.downloads.folder.borrow_mut() = folder;
+    }
+
+    fn find_text(&self, page: PageId, text: &str, forward: bool, reply: Reply<bool>) {
+        let page = match self.0.page(page) {
+            Ok(page) => page,
+            Err(error) => return Once::new(reply).send_later(Err(error)),
+        };
+        let once = Once::with_limit(reply, FIND_LIMIT);
+        let done = RcBlock::new(move |result: NonNull<WKFindResult>| {
+            // SAFETY: WebKit passes a valid object that lives during this call.
+            once.send_later(Ok(unsafe { result.as_ref().matchFound() }));
+        });
+        // SAFETY: On the main thread, and WebKit copies the block.
+        unsafe {
+            let how = WKFindConfiguration::new(self.0.mtm);
+            how.setBackwards(!forward);
+            page.view.findString_withConfiguration_completionHandler(
+                &NSString::from_str(text),
+                Some(&how),
+                &done,
+            );
+        }
+    }
+
+    fn set_zoom(&self, page: PageId, zoom: f64) -> Result<()> {
+        let page = self.0.page(page)?;
+        if !(0.25..=5.0).contains(&zoom) {
+            return Err(EngineError::InvalidArgument("zoom".into()));
+        }
+        // SAFETY: A plain setter, on the main thread.
+        unsafe { page.view.setPageZoom(zoom) };
+        Ok(())
+    }
+
+    fn print(&self, page: PageId) -> Result<()> {
+        let view = &self.0.page(page)?.view;
+        if view.is_full_screen() {
+            // The panel belongs on our window. The user can ask again there.
+            view.leave_full_screen();
+            return Ok(());
+        }
+        print::print(view)
     }
 
     fn download(&self, _page: PageId, _address: &WebAddress, _to: PathBuf, reply: Reply<()>) {

@@ -11,6 +11,7 @@ use block2::DynBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2_app_kit::NSEventModifierFlags;
 use objc2_foundation::{
     NSArray, NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueChangeKey, NSProcessInfo,
     NSString, NSURL, NSURLRequest,
@@ -22,6 +23,7 @@ use queen_engine::{
 };
 
 use crate::engine::Inner;
+use crate::page::FULL_SCREEN;
 use crate::pending::{PendingChooser, PendingDialog};
 
 pub struct Ivars {
@@ -51,8 +53,11 @@ define_class!(
             _change: Option<&NSDictionary<NSKeyValueChangeKey, AnyObject>>,
             _context: *mut c_void,
         ) {
-            let address = key.is_some_and(|key| key.to_string() == "URL");
-            self.with(|engine, page| engine.page_changed(page, address));
+            let key = key.map(ToString::to_string).unwrap_or_default();
+            self.with(|engine, page| match key.as_str() {
+                FULL_SCREEN => engine.full_screen_changed(page),
+                key => engine.page_changed(page, key == "URL"),
+            });
         }
     }
 
@@ -76,6 +81,11 @@ define_class!(
                 Some(("gone", document)) => {
                     self.with(|engine, page| engine.frame_removed(page, document));
                 }
+                Some(("failed", what)) => {
+                    let Some((document, host)) = what.split_once(':') else { return };
+                    let (document, main) = (document.to_owned(), is_main(&frame));
+                    self.with(|engine, page| engine.element_failed(page, main, document, host));
+                }
                 _ => {}
             }
         }
@@ -92,17 +102,30 @@ define_class!(
         ) {
             let request = self.with(|_, page| navigation_request(page, action));
             let main_frame = request.as_ref().is_some_and(|request| request.main_frame);
-            let allowed = self
-                .with(|engine, _| {
-                    let Some(request) = request else { return false };
-                    // SAFETY: Plain getters, on the main thread.
-                    let (download, target) =
-                        unsafe { (action.shouldPerformDownload(), action.targetFrame()) };
-                    engine.allows(request, download, target.is_none())
-                })
-                .unwrap_or(false);
+            // SAFETY: Plain getters, on the main thread.
+            let (download, target) =
+                unsafe { (action.shouldPerformDownload(), action.targetFrame()) };
+            // SAFETY: Plain getters, on the main thread.
+            let (kind, keys) = unsafe { (action.navigationType(), action.modifierFlags()) };
+            let aside = kind == WKNavigationType::LinkActivated
+                && keys.contains(NSEventModifierFlags::Command)
+                && target.is_some()
+                && !download;
+            let address = request.as_ref().map(|request| request.address.clone());
+            let allowed = request.is_some_and(|request| {
+                let ask = |engine: &Inner, _| {
+                    engine.allows(request, download, target.is_none() || aside)
+                };
+                self.with(ask).unwrap_or(false)
+            });
+            if let Some(address) = address.filter(|_| allowed && aside) {
+                decide.call((WKNavigationActionPolicy::Cancel,));
+                self.emit(|page| Event::TabRequested { page, address });
+                return;
+            }
             decide.call((match allowed {
                 false => WKNavigationActionPolicy::Cancel,
+                true if download => WKNavigationActionPolicy::Download,
                 true if main_frame => allow_without_app(),
                 true => WKNavigationActionPolicy::Allow,
             },));
@@ -125,16 +148,42 @@ define_class!(
                 .is_some_and(|v| {
                     v.to_string().trim_start().to_ascii_lowercase().starts_with("attachment")
                 });
+            let address = url_text(response.URL());
             if can_show && !attachment {
+                if main_frame {
+                    self.with(|engine, page| engine.arrives(page, &address));
+                }
                 decide.call((WKNavigationResponsePolicy::Allow,));
                 return;
             }
-            decide.call((WKNavigationResponsePolicy::Cancel,));
-            let address = url_text(response.URL());
             let file_name = response.suggestedFilename().map(|n| Untrusted::new(n.to_string()));
-            self.with(|engine, page| {
-                engine.download_blocked(page, Untrusted::new(address), file_name, main_frame);
+            let save = self.with(|engine, page| {
+                engine.may_save(page, Untrusted::new(address), file_name, main_frame)
             });
+            decide.call((match save {
+                Some(true) => WKNavigationResponsePolicy::Download,
+                _ => WKNavigationResponsePolicy::Cancel,
+            },));
+        }
+
+        #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
+        fn action_became_download(
+            &self,
+            _view: &WKWebView,
+            _action: &WKNavigationAction,
+            download: &WKDownload,
+        ) {
+            self.with(|engine, page| engine.save(page, download));
+        }
+
+        #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
+        fn response_became_download(
+            &self,
+            _view: &WKWebView,
+            _response: &WKNavigationResponse,
+            download: &WKDownload,
+        ) {
+            self.with(|engine, page| engine.save(page, download));
         }
 
         #[unsafe(method(webView:didStartProvisionalNavigation:))]
@@ -293,7 +342,7 @@ impl Delegate {
         unsafe { msg_send![super(this), init] }
     }
 
-    fn with<R>(&self, f: impl FnOnce(&Inner, PageId) -> R) -> Option<R> {
+    pub fn with<R>(&self, f: impl FnOnce(&Inner, PageId) -> R) -> Option<R> {
         let engine = self.ivars().engine.upgrade()?;
         Some(f(&engine, self.ivars().page))
     }
@@ -310,7 +359,9 @@ impl Delegate {
         frame: &WKFrameInfo,
     ) {
         let (message, origin) = (Untrusted::new(message.to_string()), origin_of(frame));
-        self.with(|engine, page| engine.open_dialog(page, pending, kind, message, origin));
+        // SAFETY: A plain getter, on the main thread.
+        let main = unsafe { frame.isMainFrame() };
+        self.with(|engine, page| engine.open_dialog(page, pending, kind, message, origin, main));
     }
 }
 
@@ -361,7 +412,7 @@ fn navigation_request(page: PageId, action: &WKNavigationAction) -> NavigationRe
     }
 }
 
-fn url_text(url: Option<Retained<NSURL>>) -> String {
+pub fn url_text(url: Option<Retained<NSURL>>) -> String {
     url.and_then(|url| url.absoluteString()).map(|text| text.to_string()).unwrap_or_default()
 }
 

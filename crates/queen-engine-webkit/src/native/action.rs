@@ -66,8 +66,11 @@ pub fn on_action(control: &NSControl, f: impl Fn() + 'static) {
 
 /// Uses a control as if the user had clicked it. Disabled controls do nothing.
 pub fn click(control: &NSControl) {
-    // SAFETY: A nil sender is valid.
-    unsafe { control.performClick(None) };
+    // `performClick` does not ask this for a switch.
+    if control.isEnabled() {
+        // SAFETY: A nil sender is valid.
+        unsafe { control.performClick(None) };
+    }
 }
 
 fn new_item(title: &str, action: Sel, key: &str, mtm: MainThreadMarker) -> Retained<NSMenuItem> {

@@ -30,8 +30,7 @@ impl Frames {
 
     /// False if the document is already known or there are too many.
     pub fn add(&mut self, frame: Frame) -> bool {
-        let known = self.0.iter().any(|f| f.document == frame.document);
-        if known || self.0.len() >= MAX_FRAMES {
+        if self.has(&frame.document) || self.0.len() >= MAX_FRAMES {
             return false;
         }
         if frame.main {
@@ -50,6 +49,10 @@ impl Frames {
 
     pub fn get(&self, id: FrameId) -> Option<&Frame> {
         self.0.iter().find(|f| f.id == id)
+    }
+
+    pub fn has(&self, document: &str) -> bool {
+        self.0.iter().any(|f| f.document == document)
     }
 
     pub fn main(&self) -> Option<FrameId> {

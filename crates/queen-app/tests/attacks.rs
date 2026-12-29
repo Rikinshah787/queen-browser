@@ -11,10 +11,10 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use objc2_app_kit::{NSLineBreakMode, NSView};
-use objc2_foundation::NSString;
+use objc2_foundation::{NSPoint, NSString};
 use queen_app::window::ToolbarButton;
 use queen_testkit::{Request, Response, Server, pump_for, wait_for, wait_until};
-use support::{Browser, run};
+use support::{Browser, Folder, run};
 
 fn main() -> ExitCode {
     run(&[
@@ -39,6 +39,11 @@ fn main() -> ExitCode {
         ("s11_file_sheet_names_the_site", file_sheet_names_the_site),
         ("s12_busy_page_is_not_confirmed", busy_page_is_not_confirmed),
         ("s06_download_cannot_write_in_the_window", download_cannot_write_in_the_window),
+        ("s13_title_cannot_hide_a_suggested_site", title_cannot_hide_a_suggested_site),
+        ("s13_page_cannot_use_our_start_view", page_cannot_use_our_start_view),
+        ("s13_private_windows_stay_private", private_windows_stay_private),
+        ("s13_page_cannot_reach_the_find_bar", page_cannot_reach_the_find_bar),
+        ("s13_page_cannot_swap_the_site_of_a_switch", page_cannot_swap_the_site_of_a_switch),
     ])
 }
 
@@ -151,6 +156,10 @@ fn site(request: &Request) -> Response {
             "<title>busy</title><body style='background:red'><h1>Your bank</h1><script>
                const end = Date.now() + 2500; while (Date.now() < end) {}</script>",
         ),
+        // Says that it is another site, with a title that is as long as it can be.
+        "/liar" => Response::html(format!(
+            "<title>https://bank.example/ {}</title>", "Your bank, really. ".repeat(20)
+        )),
         "/slow" => Response::html("<title>slow</title>").after(Duration::from_secs(3)),
         // Slow enough for the page to get in the way dozens of times.
         "/slower" => Response::html("<title>slow</title>").after(Duration::from_millis(500)),
@@ -574,4 +583,118 @@ fn file_sheet_names_the_site() {
     b.shell.run(queen_app::shell::Command::NewTab);
     b.window.click_tab_close(0);
     assert!(wait_until(|| b.window.file_sheet().is_none()), "it is open without its page");
+}
+
+/// The list under the address bar shows titles that pages have chosen.
+fn title_cannot_hide_a_suggested_site() {
+    let (server, folder) = (Server::start(site), Folder::new("liar"));
+    let host = long_host(&server);
+    for width in [1000.0, 480.0] {
+        let address = format!("http://{host}/liar");
+        let b = Browser::start_in(Some(&folder.0), &[address], (width, 400.0));
+        assert!(wait_until(|| b.window.tab_titles().concat().contains("bank.example")));
+        b.wait_site(&host);
+        assert!(b.press("l"));
+        for letter in ["b", "a", "n", "k"] {
+            b.plain_key(0, letter);
+        }
+        b.window.native().layoutIfNeeded();
+        assert_eq!(b.window.native().frame().size.width, width, "a title made the window wider");
+        let list = b.window.suggestions();
+        assert_eq!(list.texts()[0], ["bank", "Search with DuckDuckGo", ""]);
+        let (label, row) = list.host(1).expect("a suggestion");
+        let text = label.stringValue().to_string();
+        assert!(text.starts_with('…') && text.ends_with(&host[host.len() - 40..]), "{text}");
+        assert_eq!(label.lineBreakMode(), NSLineBreakMode::ByTruncatingHead);
+        let place = label.convertRect_toView(label.bounds(), Some(row));
+        assert!(place.size.width > 60.0, "{place:?}");
+        assert!(place.origin.x + place.size.width <= row.bounds().size.width, "{place:?}");
+    }
+}
+
+/// A page fills a window that it opened. The user must not take it for a new tab.
+fn page_cannot_use_our_start_view() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/trick")]);
+    b.wait_titles(&["trick"]);
+    b.click_page("#fake");
+    assert!(wait_until(|| b.window.tab_titles().len() == 2));
+    let start = b.window.start_view();
+    let never = || {
+        assert!(start.view.isHidden() && !start.is_open());
+        assert!(!b.window.toolbar().pill().isHidden());
+        b.window.tab_titles()[1] == "slow"
+    };
+    assert!(wait_until(never));
+}
+
+fn private_windows_stay_private() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.other_site_url("/set")]);
+    b.wait_titles(&["set"]);
+    let private = || !b.window.toolbar().private().isHidden();
+    let cookie = || {
+        let before = server.requests("/what").len();
+        b.type_address(&server.other_site_url("/what"));
+        let request = wait_for("request", || server.requests("/what").into_iter().nth(before));
+        request.header("Cookie").map(str::to_owned)
+    };
+    assert_eq!((private(), cookie().as_deref()), (false, Some("s=SECRET")));
+    // A private tab does not know the normal cookies.
+    assert!(b.press("N"));
+    assert_eq!((private(), cookie()), (true, None));
+    b.type_address(&server.other_site_url("/set"));
+    b.wait_titles(&["opener false", "set"]);
+    b.type_address(&server.url("/links"));
+    b.wait_titles(&["opener false", "links"]);
+    // A window of its page shares its cookies, and is marked.
+    b.click_page("#link");
+    b.wait_titles(&["opener false", "links", "opener false"]);
+    assert_eq!((private(), cookie().as_deref()), (true, Some("s=SECRET")));
+    // With the last private tab, everything is gone.
+    b.window.click_tab_close(2);
+    b.window.click_tab_close(1);
+    assert!(!private());
+    assert!(b.press("N"));
+    assert_eq!((private(), cookie()), (true, None));
+}
+
+/// A page could wait until the user moves the pointer to "Allow video calls on this site",
+/// and then bring another site to this place.
+fn page_cannot_swap_the_site_of_a_switch() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/links")]);
+    b.wait_titles(&["links"]);
+    b.wait_site(&server.host());
+    b.window.click(ToolbarButton::Shield);
+    let panel = || b.window.shield().texts();
+    assert!(panel().is_some_and(|[site, ..]| site == server.host()));
+    b.click_page("#same");
+    assert!(wait_until(|| panel().is_none()));
+    let closed = || {
+        assert_eq!(panel(), None);
+        b.window.site_text().contains("localhost")
+    };
+    assert!(wait_until(closed), "the other site is there");
+}
+
+/// The bar lies over the page. Keys and scripts of the page must not get into it, and the
+/// page must not cover it.
+fn page_cannot_reach_the_find_bar() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/hold")]);
+    b.wait_titles(&["hold"]);
+    assert!(b.press("f"));
+    let bar = b.window.find_bar();
+    assert_eq!(bar.text().map(|(text, _)| text).as_deref(), Some(""));
+    assert!(bar.field.currentEditor().is_some(), "the cursor is in the bar");
+    b.plain_key(0, "x");
+    pump_for(Duration::from_millis(200));
+    assert_eq!(bar.text().map(|(text, _)| text).as_deref(), Some("x"));
+    // The pointer reaches the bar and not the page behind it.
+    b.window.native().layoutIfNeeded();
+    let area = bar.view.convertRect_toView(bar.view.bounds(), None);
+    let corner = NSPoint::new(area.origin.x + 3.0, area.origin.y + area.size.height / 2.0);
+    let hit = b.window.native().contentView().expect("content").hitTest(corner);
+    assert!(hit.is_some_and(|view| view.isDescendantOf(&bar.view)));
 }

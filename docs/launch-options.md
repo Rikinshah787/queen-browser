@@ -37,6 +37,10 @@ queen-browser --headless --at-once=8 --script='return document.title' https://ex
 - Questions of a page are cancelled, and its new windows are closed.
 - An invisible window holds the pages, because WebKit slows down pages without one. It takes no clicks and no focus. So someone must be logged in on the Mac, and pages may run slowly while the screen is locked.
 
+## For AI tools
+
+`--mcp` lets AI tools such as Claude Code use the browser. An address after it is a site that you trust. [All about it](mcp.md).
+
 ## All options
 
 Anything else is refused with exit code 2 before a window opens.

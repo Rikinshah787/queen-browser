@@ -7,13 +7,15 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
 publish = false
 
 [workspace.dependencies]
+queen-agent = { path = "crates/queen-agent" }
+queen-mac-model = { path = "crates/queen-mac-model" }
 queen-engine = { path = "crates/queen-engine" }
 queen-engine-webkit = { path = "crates/queen-engine-webkit" }
 queen-testkit = { path = "crates/queen-testkit" }

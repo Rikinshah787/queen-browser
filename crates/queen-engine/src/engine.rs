@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::{
-    DialogAnswer, DialogId, ElementInfo, ElementRef, Event, FileChooserId, FrameId, Image,
-    InputEvent, NavigationDecision, NavigationRequest, PageId, PageState, Point, Rect, Result,
-    SessionId, SessionKind, SessionName, Untrusted, WebAddress,
+    DialogAnswer, DialogId, ElementInfo, ElementRef, Event, Exceptions, FileChooserId, FrameId,
+    Image, InputEvent, NavigationDecision, NavigationRequest, PageId, PageState, Point, Rect,
+    Result, SessionId, SessionKind, SessionName, Untrusted, WebAddress,
 };
 
 /// Called exactly once, later, on the main thread.
@@ -37,6 +37,7 @@ pub struct Capabilities {
     pub trusted_input: bool,
     /// Pages that are not on screen accept input.
     pub background_input: bool,
+    /// [`Engine::download`] works. Files that a page offers need only a folder.
     pub downloads: bool,
     pub page_change_events: bool,
     pub request_control: RequestControl,
@@ -60,6 +61,19 @@ pub trait Engine {
     /// no, nothing is sent. This includes forms and each redirect.
     fn set_navigation_policy(&self, policy: Box<dyn Fn(&NavigationRequest) -> NavigationDecision>);
 
+    /// Turns protections off for some sites. It counts for documents that load from now on.
+    fn set_exceptions(&self, exceptions: Exceptions);
+
+    /// If trackers are blocked, apart from the exceptions. Nothing while the engine still
+    /// prepares its list. When this changes, every page gets a [`Event::StateChanged`].
+    fn blocks_trackers(&self) -> Option<bool> {
+        Some(false)
+    }
+
+    /// Where files from pages are saved. Without a folder, as in a new engine, they are
+    /// refused.
+    fn set_download_folder(&self, folder: Option<PathBuf>);
+
     // Sessions
 
     fn open_session(&self, kind: SessionKind) -> Result<SessionId>;
@@ -82,6 +96,16 @@ pub trait Engine {
     fn forward(&self, page: PageId) -> Result<()>;
     fn reload(&self, page: PageId) -> Result<()>;
     fn stop(&self, page: PageId) -> Result<()>;
+
+    // The view
+
+    /// Finds a text in the page, selects it and scrolls to it. At the end of the page the
+    /// search starts again. The reply is false if the text is not there.
+    fn find_text(&self, page: PageId, text: &str, forward: bool, reply: Reply<bool>);
+    /// The size of the page on screen. 1.0 is the normal size.
+    fn set_zoom(&self, page: PageId, zoom: f64) -> Result<()>;
+    /// Opens the print panel of the system for this page.
+    fn print(&self, page: PageId) -> Result<()>;
 
     // Reading the page
 

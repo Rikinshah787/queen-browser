@@ -90,7 +90,7 @@ It is also the control for our own app: the difference between the two is the co
 4. State the versions, macOS version, Mac model and date. They are in the file.
 5. Use default settings for every browser, including ours. If we turn something on for a test, users must have it on too.
 6. Publish the losses with the wins.
-7. Someone who did not write the code repeats the final run.
+7. Say if nobody outside the project has repeated the run yet.
 
 ## Safety
 

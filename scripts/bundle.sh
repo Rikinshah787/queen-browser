@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source branding.env
+export CARGO_TARGET_DIR=$PWD/target
 
 out=target/bundle
 id=$QUEEN_BUNDLE_ID
@@ -20,8 +21,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# --locked: exactly the versions in Cargo.lock.
-cargo build --release --locked --package queen-app --bin queen-browser
+# --locked: exactly the versions in Cargo.lock. The flag keeps the user name of whoever builds
+# the app out of it: the messages of a crash contain the paths of the source files.
+CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=~" \
+  cargo build --release --locked --package queen-app --bin queen-browser
+if grep -qF "$HOME" target/release/queen-browser; then
+  echo "The program contains the path of a folder on this Mac." >&2
+  exit 1
+fi
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 app="$out/$QUEEN_DISPLAY_NAME.app"
@@ -30,7 +37,11 @@ new="$out/.new.app"
 rm -rf "$new"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 cp target/release/queen-browser "$new/Contents/MacOS/queen-browser"
-cp LICENSE "$new/Contents/Resources/LICENSE"
+cp scripts/AppIcon.icns LICENSE "$new/Contents/Resources/"
+python3 scripts/licenses.py > "$new/Contents/Resources/licenses.txt"
+# The tracker list has its own license, which the second file explains. The program unpacks it.
+compression_tool -encode -a lzfse -i lists/trackers.txt -o "$new/Contents/Resources/trackers.lzfse"
+cp lists/README.md "$new/Contents/Resources/trackers.md"
 
 plist="$new/Contents/Info.plist"
 cp scripts/Info.plist "$plist"

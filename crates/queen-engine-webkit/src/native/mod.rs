@@ -8,14 +8,18 @@
 //! and subclasses need it, so they are here. Nothing here knows about web pages.
 
 mod action;
+mod color;
 mod field;
+mod hover;
 mod image;
 mod signal;
 mod timer;
 mod window;
 
 pub use action::{StandardAction, click, menu_item, on_action, standard_menu_item};
-pub use field::AddressField;
+pub use color::color;
+pub use field::{AddressField, FieldEvent};
+pub use hover::HoverBox;
 pub use image::{image_to_png, window_to_png};
 pub use signal::on_terminate_signal;
 pub use timer::after;

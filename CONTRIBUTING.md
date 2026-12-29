@@ -20,7 +20,7 @@ cargo install cargo-deny --locked   # once
 
 - **Fix a bug with a test.** The test must fail before the fix and pass after it.
 - **No Chromium,** and no parts of it. `./check` refuses the known crates.
-- **`unsafe` code** goes only in `crates/queen-engine-webkit`, with a comment that says why it is safe.
+- **`unsafe` code** goes only in `crates/queen-engine-webkit` and `crates/queen-mac-model`, with a comment that says why it is safe.
 - **Text from a web page is untrusted.** It must never be able to look like a message from the browser.
 - **Claims need evidence.** A speed or privacy claim needs the script and the raw data in the same pull request.
 - **No bot tricks.** We do not accept code that solves CAPTCHAs or hides automation from websites.

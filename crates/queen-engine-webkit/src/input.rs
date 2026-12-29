@@ -4,8 +4,8 @@
 
 //! Mouse, keyboard, scroll and text input that the page sees as real.
 
-use objc2::msg_send;
 use objc2::rc::Retained;
+use objc2::{DefinedClass, msg_send};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSScreen, NSWindow};
 use objc2_core_graphics::{CGEvent, CGScrollEventUnit};
 use objc2_foundation::{NSNotFound, NSPoint, NSProcessInfo, NSRange, NSString};
@@ -20,7 +20,7 @@ pub fn send(view: &PageView, input: &InputEvent) -> Result<()> {
         _ => return Err(EngineError::Unsupported(Feature::BackgroundInput)),
     };
     // SAFETY: A plain getter, on the main thread.
-    if unsafe { view.magnification() } != 1.0 {
+    if *input != InputEvent::Script && unsafe { view.magnification() } != 1.0 {
         return Err(EngineError::Engine("the page is zoomed in".into()));
     }
     match input {
@@ -33,7 +33,7 @@ pub fn send(view: &PageView, input: &InputEvent) -> Result<()> {
             let event = mouse(&window, NSEventType::LeftMouseUp, at)?;
             view.mouseUp(&event);
         }
-        InputEvent::Scroll { at, dy } => scroll(view, to_window(view, *at)?, *dy)?,
+        InputEvent::Scroll { at, dy } => scroll(view, to_window(view, *at)?, *dy * zoom(view))?,
         InputEvent::Text(text) => insert_text(view, text),
         InputEvent::Key(key) => {
             let event = key_event(&window, NSEventType::KeyDown, *key)?;
@@ -41,18 +41,27 @@ pub fn send(view: &PageView, input: &InputEvent) -> Result<()> {
             let event = key_event(&window, NSEventType::KeyUp, *key)?;
             view.keyUp(&event);
         }
+        InputEvent::Script => view.count_input(),
     }
+    view.ivars().by_assistant.set(true);
     Ok(())
+}
+
+/// The size of one CSS pixel in the view.
+pub fn zoom(view: &WKWebView) -> f64 {
+    // SAFETY: A plain getter, on the main thread.
+    unsafe { view.pageZoom() }
 }
 
 /// The view's own coordinates start at the top left, like CSS pixels.
 fn to_window(view: &WKWebView, at: Point) -> Result<NSPoint> {
-    let size = view.bounds().size;
+    let (size, zoom) = (view.bounds().size, zoom(view));
+    let at = NSPoint::new(at.x * zoom, at.y * zoom);
     let inside = (0.0..size.width).contains(&at.x) && (0.0..size.height).contains(&at.y);
     if !inside {
         return Err(EngineError::InvalidArgument("the point is not in view".into()));
     }
-    Ok(view.convertPoint_toView(NSPoint::new(at.x, at.y), None))
+    Ok(view.convertPoint_toView(at, None))
 }
 
 fn no_event() -> EngineError {
