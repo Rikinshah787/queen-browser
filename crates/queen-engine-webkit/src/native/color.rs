@@ -6,7 +6,10 @@ use std::ptr::NonNull;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColor};
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColor, NSFont,
+    NSFontDescriptorSystemDesignSerif,
+};
 use objc2_foundation::NSArray;
 
 /// A colour with one value for the light look and one for the dark look of macOS, each
@@ -33,6 +36,15 @@ fn is_dark(look: &NSAppearance) -> bool {
 /// If something is being drawn for the dark look right now.
 pub fn looks_dark() -> bool {
     is_dark(&NSAppearance::currentDrawingAppearance())
+}
+
+/// The letters of macOS that have small feet, for a headline.
+pub fn serif(size: f64, weight: f64) -> Retained<NSFont> {
+    let usual = NSFont::systemFontOfSize_weight(size, weight);
+    // SAFETY: A constant of AppKit.
+    let design = unsafe { NSFontDescriptorSystemDesignSerif };
+    let serif = usual.fontDescriptor().fontDescriptorWithDesign(design);
+    serif.and_then(|serif| NSFont::fontWithDescriptor_size(&serif, size)).unwrap_or(usual)
 }
 
 fn plain(rgb: u32) -> Retained<NSColor> {

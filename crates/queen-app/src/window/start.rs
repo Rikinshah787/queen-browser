@@ -148,7 +148,11 @@ impl StartView {
         }
 
         let private = || palette::symbol_of("eye.slash.fill", "Private tab", 40.0, 0.0);
-        let image = if view.private { private() } else { Some(palette::crown(64.0)) };
+        let image = if view.private {
+            private()
+        } else {
+            Some(palette::crown(64.0, &palette::crown_red()))
+        };
         self.crown.setImage(image.as_deref());
         self.crown.setContentTintColor(Some(&palette::quiet()));
         let hint = format!("Search with {} or enter an address", view.search);

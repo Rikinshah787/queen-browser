@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageRep, NSColorSpace, NSEventModifierFlags, NSScreen, NSView,
-    NSWindowButton,
+    NSApplication, NSBitmapImageRep, NSColorSpace, NSEventModifierFlags, NSPasteboard, NSScreen,
+    NSView, NSWindowButton,
 };
 use objc2_foundation::{NSIntersectionRect, NSPoint, NSRect, NSSize, NSString};
 use queen_app::shell::{Command, Message, Site, ViewModel, Window};
@@ -56,6 +56,7 @@ fn main() -> ExitCode {
         ("find_bar", find_bar),
         ("messages_have_a_button", messages_have_a_button),
         ("shield_panel", shield_panel),
+        ("blocked_trackers_as_a_picture", blocked_trackers_as_a_picture),
         ("private_tabs_keep_their_promise", private_tabs_keep_their_promise),
         ("place_for_the_assistant", place_for_the_assistant),
         ("every_button_has_a_name", every_button_has_a_name),
@@ -85,6 +86,10 @@ fn site(request: &Request) -> Response {
             "<title>huge</title><div style='position:fixed;inset:-5000px;background:red;z-index:9999'>
              </div><script>document.title = 'fullscreen ' + !!document.fullscreenEnabled;
              scrollTo(0, -5000); try { resizeTo(9000, 9000); moveTo(0, 0) } catch {}</script>",
+        ),
+        "/trackers" => Response::html(
+            "<title>trackers</title><img src=https://ad.doubleclick.net/1>
+             <img src=https://www.google-analytics.com/2>",
         ),
         "/link" => Response::html("<title>link</title><a target=_blank href=/b>open</a>"),
         "/icon" => Response::html(
@@ -811,6 +816,37 @@ fn shield_panel() {
     assert_eq!(connection, "The connection is encrypted.");
     assert_eq!(count, "15 trackers blocked on this page:");
     assert!(hosts.starts_with("t0.test\nt1.test\n") && hosts.ends_with("\nand 7 more"));
+}
+
+fn blocked_trackers_as_a_picture() {
+    let server = Server::start(site);
+    let b = Browser::start(&[]);
+    assert!(b.engine.wait_for_trackers(), "there is no list");
+    let clipboard = NSPasteboard::pasteboardWithUniqueName();
+    assert!(b.window.clipboard.set(clipboard.clone()).is_ok(), "not the one of the user");
+    b.type_address(&server.url("/a"));
+    b.wait_site(&server.host());
+    b.window.click(ToolbarButton::Shield);
+    assert!(!b.window.shield().click_copy(), "there is nothing to copy");
+    b.type_address(&server.url("/trackers"));
+    assert!(wait_until(|| b.window.shown().blocked.len() == 2));
+    b.window.click(ToolbarButton::Shield);
+    assert!(b.window.shield().click_copy());
+    let picture = clipboard.dataForType(&NSString::from_str("public.png")).expect("a picture");
+    let picture = NSBitmapImageRep::imageRepWithData(&picture).expect("a picture");
+    assert_eq!((picture.pixelsWide(), picture.pixelsHigh()), (2400, 1350));
+    let is_white = |x, y| {
+        let color = picture.colorAtX_y(x, y).expect("a colour");
+        color.greenComponent() > 0.9
+    };
+    // The list is as long as its two names.
+    assert_eq!(
+        [(20, 20), (2200, 150), (2200, 500)].map(|(x, y)| is_white(x, y)),
+        [false, true, false]
+    );
+    assert!(b.window.shield().texts().is_none());
+    assert!(b.window.message_text().is_some_and(|text| text.contains("clipboard")));
+    clipboard.clearContents();
 }
 
 /// Every part of the text on the start view of a private tab.

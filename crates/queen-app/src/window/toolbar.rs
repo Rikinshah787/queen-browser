@@ -64,7 +64,7 @@ impl Toolbar {
         let shield = button("shield", "Protection on this site", Command::ToggleShield);
         let star = button("star", "Bookmark this page", Command::ToggleBookmark);
         let ask = button("crown.fill", "Ask the assistant", Command::ToggleAssistant);
-        ask.setImage(Some(&palette::crown(15.0)));
+        ask.setImage(Some(&palette::crown(15.0, &palette::crown_red())));
         ask.setTitle(&NSString::from_str("Ask"));
         ask.setFont(Some(&NSFont::systemFontOfSize_weight(13.0, 0.23)));
         ask.setContentTintColor(Some(&palette::crown_red()));

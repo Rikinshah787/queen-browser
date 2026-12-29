@@ -63,7 +63,7 @@ pub fn light_up(frame: &HoverBox, inside: bool) {
 }
 
 /// Our crown. Only our own controls and our start view have it.
-pub fn crown(size: f64) -> Retained<NSImage> {
+pub fn crown(size: f64, color: &Retained<NSColor>) -> Retained<NSImage> {
     /// In a square of 32 points, counted from the top left.
     const CORNERS: [(f64, f64); 7] = [
         (3.0, 9.0),
@@ -74,13 +74,14 @@ pub fn crown(size: f64) -> Retained<NSImage> {
         (26.0, 26.0),
         (6.0, 26.0),
     ];
+    let color = color.clone();
     image(size, move |area| {
         let path = NSBezierPath::bezierPath();
         for (index, (x, y)) in CORNERS.into_iter().enumerate() {
             let corner = NSPoint::new(area.origin.x + x * size / 32.0, y * size / 32.0);
             if index == 0 { path.moveToPoint(corner) } else { path.lineToPoint(corner) }
         }
-        crown_red().setFill();
+        color.setFill();
         path.fill();
     })
 }

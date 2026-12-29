@@ -7,8 +7,8 @@
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSButton, NSControlSize, NSControlStateValueOff, NSControlStateValueOn,
-    NSFont, NSLineBreakMode, NSSwitch, NSTextField, NSView,
+    NSAccessibility, NSBezelStyle, NSBox, NSButton, NSControlSize, NSControlStateValueOff,
+    NSControlStateValueOn, NSFont, NSLineBreakMode, NSSwitch, NSTextField, NSView,
 };
 use objc2_foundation::NSString;
 use queen_engine_webkit::native::{click, on_action};
@@ -27,6 +27,7 @@ pub struct ShieldPanel {
     connection: Retained<NSTextField>,
     count: Retained<NSTextField>,
     hosts: Retained<NSTextField>,
+    copy: Retained<NSButton>,
     pub trackers: Retained<NSSwitch>,
     calls: Retained<NSSwitch>,
 }
@@ -44,6 +45,11 @@ impl ShieldPanel {
         hosts.setTextColor(Some(&palette::quiet()));
         hosts.setLineBreakMode(NSLineBreakMode::ByCharWrapping);
         hosts.setMaximumNumberOfLines(0);
+        let copy = NSButton::new(mtm);
+        copy.setBezelStyle(NSBezelStyle::Push);
+        copy.setTitle(&NSString::from_str("Copy as Picture"));
+        let send = commands.clone();
+        on_action(&copy, move || send.send(Command::CopyBlocked));
         let (trackers, first) =
             switch("Block trackers on this site", commands, mtm, |on| Command::AllowTrackers(!on));
         let (calls, second) =
@@ -52,8 +58,8 @@ impl ShieldPanel {
         let (above, below) = (layout::line(mtm), layout::line(mtm));
         layout::height(&above, 1.0);
         layout::height(&below, 1.0);
-        let views: [&NSView; 8] =
-            [&site, &connection, &above, &count, &hosts, &below, &first, &second];
+        let views: [&NSView; 9] =
+            [&site, &connection, &above, &count, &hosts, &copy, &below, &first, &second];
         for label in [&site, &connection, &count, &hosts] {
             layout::resist(label, 1.0, 750.0);
         }
@@ -76,7 +82,7 @@ impl ShieldPanel {
         let view = layout::card(&inside, mtm);
         layout::width(&view, WIDTH);
         layout::pin_top_right(&view, content);
-        let panel = Self { view, outside, site, connection, count, hosts, trackers, calls };
+        let panel = Self { view, outside, site, connection, count, hosts, copy, trackers, calls };
         panel.show(&ViewModel::default());
         panel
     }
@@ -112,6 +118,7 @@ impl ShieldPanel {
         }
         self.count.setStringValue(&NSString::from_str(&text));
         self.hosts.setHidden(hosts.is_empty());
+        self.copy.setHidden(view.blocked.is_empty());
         self.hosts.setStringValue(&NSString::from_str(&hosts.join("\n")));
 
         let state = |on| if on { NSControlStateValueOn } else { NSControlStateValueOff };
@@ -133,6 +140,12 @@ impl ShieldPanel {
     pub fn switches(&self) -> (bool, bool) {
         let on = |switch: &NSSwitch| switch.state() == NSControlStateValueOn;
         (on(&self.trackers), on(&self.calls))
+    }
+
+    /// Only if there is something to copy.
+    pub fn click_copy(&self) -> bool {
+        let shown = !self.copy.isHidden();
+        shown.then(|| click(&self.copy)).is_some()
     }
 
     pub fn click_trackers(&self) {

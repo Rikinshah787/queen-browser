@@ -79,6 +79,8 @@ pub enum Command {
     AllowTrackers(bool),
     /// For the site on screen.
     AllowCalls(bool),
+    /// Puts a picture of what was blocked on the page on the clipboard.
+    CopyBlocked,
     AskToClearHistory,
     ClearHistory,
     ShowFile(PathBuf),
@@ -103,6 +105,8 @@ pub trait Window {
     fn focus_find(&self);
     fn focus_page(&self, page: PageId);
     fn show_file(&self, file: &Path);
+    /// Puts a picture on the clipboard: what this site wanted to load. True if it is there.
+    fn copy_blocked(&self, site: &str, trackers: &[String]) -> bool;
     /// Leads to `Command::ClearHistory` if the user agrees.
     fn ask_to_clear_history(&self);
     /// Must lead to one `Command::ChooseFiles`, also when the user cancels.
@@ -356,7 +360,8 @@ impl Shell {
             | Command::ToggleBookmark
             | Command::ToggleShield
             | Command::AllowTrackers(_)
-            | Command::AllowCalls(_) => {
+            | Command::AllowCalls(_)
+            | Command::CopyBlocked => {
                 // Without a page on screen there is nothing to use these on.
                 let page =
                     active.filter(|page| self.with_tab(*page, |tab| tab.blank) == Some(false));
@@ -460,6 +465,15 @@ impl Shell {
             }
             Command::AllowCalls(allow) => {
                 self.set_exception(page, allow, "Video calls", |exceptions| &mut exceptions.calls);
+            }
+            Command::CopyBlocked => {
+                let view = self.view();
+                let Some(site) = view.site.filter(|_| !view.blocked.is_empty()) else { return };
+                if self.window.copy_blocked(&short_host(&site.host), &view.blocked) {
+                    self.state.borrow_mut().shield = false;
+                    let text = "The picture is on the clipboard. Paste it where you want it.";
+                    self.tell(Some(page), Message::new(text));
+                }
             }
             _ => {}
         }

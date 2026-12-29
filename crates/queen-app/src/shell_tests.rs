@@ -183,6 +183,8 @@ struct FakeWindow {
     focus: RefCell<String>,
     /// Files that were shown in the Finder.
     files: RefCell<Vec<PathBuf>>,
+    /// What was drawn for the clipboard.
+    copied: RefCell<Vec<String>>,
     icons: RefCell<Vec<String>>,
 }
 
@@ -206,6 +208,10 @@ impl Window for FakeWindow {
     }
     fn show_file(&self, file: &Path) {
         self.files.borrow_mut().push(file.to_owned());
+    }
+    fn copy_blocked(&self, site: &str, trackers: &[String]) -> bool {
+        self.copied.borrow_mut().push(format!("{site}: {}", trackers.join(", ")));
+        true
     }
     fn ask_to_clear_history(&self) {}
     fn choose_files(&self, _: FileChooserId, _: &str, _: bool, _: bool) {
@@ -993,6 +999,19 @@ fn blocked_trackers_are_counted_once() {
     s.engine.finish(ONE, "https://a.test/2", "");
     block(ONE, &["t1.test"]);
     assert_eq!((s.view().blocked.len(), s.view().blocked_total), (1, 4));
+}
+
+#[test]
+fn a_picture_of_what_was_blocked() {
+    let s = start(&["https://a.test/"]);
+    s.engine.finish(ONE, "https://a.test/", "");
+    s.shell.run(Command::ToggleShield);
+    s.shell.run(Command::CopyBlocked);
+    assert!(s.window.copied.borrow().is_empty(), "nothing was blocked");
+    s.engine.change(ONE, |state| state.blocked = vec!["t1.test".into(), "t2.test".into()]);
+    s.shell.run(Command::CopyBlocked);
+    assert_eq!(*s.window.copied.borrow(), ["a.test: t1.test, t2.test"]);
+    assert!(!s.view().shield && s.view().message.is_some());
 }
 
 /// We must not promise what the engine does not do.

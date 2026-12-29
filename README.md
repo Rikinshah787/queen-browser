@@ -17,7 +17,7 @@
 
 **It asks before it acts.** When a button pays, orders, sends, deletes or signs in, it stops and asks you, every time. It never types passwords, codes or card numbers. These rules are [plain Rust code](crates/queen-agent/src/rules.rs), not a request to the model. They go by the words on the page, so a page that lies about its buttons can still get something past them. [How it works, and its limits](docs/assistant.md)
 
-**Less tracking.** It blocks 101,801 known tracking hosts, keeps websites out of your home network, and turns off video call connections, which can show your real address, until you allow them on a site. Some things [still get through](docs/architecture.md).
+**Less tracking.** It blocks 101,801 known tracking hosts and shows which of them a page wanted to load. One click copies that as a picture, if you want to share it. It also keeps websites out of your home network, and turns off video call connections, which can show your real address, until you allow them on a site. Some things [still get through](docs/architecture.md).
 
 **Made for your AI tools, too.** Claude Code and other tools can [use the browser](docs/mcp.md) with the same rules. Scripts can read pages [without a window](docs/launch-options.md).
 

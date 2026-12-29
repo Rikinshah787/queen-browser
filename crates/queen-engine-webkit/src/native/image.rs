@@ -5,9 +5,10 @@
 use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSBitmapImageFileType, NSBitmapImageRep, NSColorSpace, NSDeviceRGBColorSpace, NSImage, NSWindow,
+    NSBitmapImageFileType, NSBitmapImageRep, NSColorSpace, NSDeviceRGBColorSpace, NSImage,
+    NSPasteboard, NSPasteboardTypePNG, NSView, NSWindow,
 };
-use objc2_foundation::{NSDictionary, NSSize};
+use objc2_foundation::{NSData, NSDictionary, NSSize};
 use queen_engine::Image;
 
 pub fn image_to_png(image: &NSImage) -> Option<Image> {
@@ -21,11 +22,24 @@ pub fn window_to_png(window: &NSWindow) -> Option<Image> {
     let content = window.contentView()?;
     // The view around the content draws the background and the buttons of the window.
     // SAFETY: The window keeps this view alive, and we are on the main thread.
-    let view = unsafe { content.superview() }.unwrap_or(content);
+    view_to_png(&unsafe { content.superview() }.unwrap_or(content))
+}
+
+/// The same for a view, which can also be in no window.
+pub fn view_to_png(view: &NSView) -> Option<Image> {
+    view.layoutSubtreeIfNeeded();
     let area = view.bounds();
     let bitmap = empty_bitmap(area.size)?;
     view.cacheDisplayInRect_toBitmapImageRep(area, &bitmap);
     bitmap_to_png(&bitmap)
+}
+
+/// Puts a picture on a clipboard, instead of what was there.
+pub fn copy_picture(picture: &Image, clipboard: &NSPasteboard) -> bool {
+    clipboard.clearContents();
+    // SAFETY: A constant of AppKit.
+    let kind = unsafe { NSPasteboardTypePNG };
+    clipboard.setData_forType(Some(&NSData::with_bytes(&picture.png)), kind)
 }
 
 /// A picture from 64 by 64 dots of red, green, blue and alpha, line by line.

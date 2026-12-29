@@ -16,13 +16,14 @@ mod layout;
 mod menu;
 mod message;
 mod palette;
+pub mod receipt;
 mod shield;
 mod start;
 mod suggestions;
 mod tab_strip;
 mod toolbar;
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::path::Path;
 use std::rc::{Rc, Weak};
 
@@ -31,14 +32,14 @@ use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSAutoresizingMaskOptions, NSBox, NSEvent,
     NSEventModifierFlags, NSEventType, NSModalResponseCancel, NSModalResponseOK, NSOpenPanel,
-    NSScreen, NSStackView, NSTitlebarSeparatorStyle, NSToolbar, NSView, NSWindow, NSWindowButton,
-    NSWindowOrderingMode, NSWindowStyleMask, NSWindowTitleVisibility, NSWindowToolbarStyle,
-    NSWorkspace,
+    NSPasteboard, NSScreen, NSStackView, NSTitlebarSeparatorStyle, NSToolbar, NSView, NSWindow,
+    NSWindowButton, NSWindowOrderingMode, NSWindowStyleMask, NSWindowTitleVisibility,
+    NSWindowToolbarStyle, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSRect, NSSize, NSString, NSURL};
 use queen_engine::{FileChooserId, Image, PageId};
 use queen_engine_webkit::WebKitEngine;
-use queen_engine_webkit::native::{ShellWindow, image_of_dots, window_to_png};
+use queen_engine_webkit::native::{ShellWindow, copy_picture, image_of_dots, window_to_png};
 
 use crate::brand;
 use crate::shell::{Command, Shell, ViewModel, Window};
@@ -100,6 +101,8 @@ pub struct BrowserWindow {
     panel: RefCell<Option<Rc<AssistantPanel>>>,
     shown: RefCell<ViewModel>,
     file_sheet: RefCell<Option<Retained<NSOpenPanel>>>,
+    /// The one of the user. A test puts its own here, and so it changes nothing.
+    pub clipboard: OnceCell<Retained<NSPasteboard>>,
     commands: Commands,
     mtm: MainThreadMarker,
 }
@@ -185,6 +188,7 @@ impl BrowserWindow {
             panel: RefCell::default(),
             shown: RefCell::default(),
             file_sheet: RefCell::default(),
+            clipboard: OnceCell::new(),
             commands,
             mtm,
         });
@@ -361,6 +365,12 @@ impl Window for BrowserWindow {
             let files = NSArray::from_retained_slice(&[file]);
             NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&files);
         }
+    }
+
+    fn copy_blocked(&self, site: &str, trackers: &[String]) -> bool {
+        let clipboard = self.clipboard.get_or_init(NSPasteboard::generalPasteboard);
+        let picture = receipt::picture(site, trackers, self.mtm);
+        picture.is_some_and(|picture| copy_picture(&picture, clipboard))
     }
 
     fn ask_to_clear_history(&self) {

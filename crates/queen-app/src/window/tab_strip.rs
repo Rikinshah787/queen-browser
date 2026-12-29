@@ -52,7 +52,7 @@ impl Item {
         self.title.setToolTip(Some(&title));
         let icon = match &tab.host {
             _ if tab.private => palette::symbol_of("eye.slash.fill", "Private", 11.0, 0.0),
-            None => Some(palette::crown(15.0)),
+            None => Some(palette::crown(15.0, &palette::crown_red())),
             host => palette::tile(host.as_deref(), 15.0),
         };
         let icon = icon.map(|icon| palette::with_margin(&icon, ICON_MARGIN));
