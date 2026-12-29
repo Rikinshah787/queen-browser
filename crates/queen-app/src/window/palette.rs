@@ -4,12 +4,15 @@
 
 //! Our own colours and pictures. Everything else uses those of macOS.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::Bool;
 use objc2_app_kit::{NSBezierPath, NSColor, NSImage, NSImageSymbolConfiguration};
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString};
-use queen_engine_webkit::native::{HoverBox, color};
+use queen_engine_webkit::native::{HoverBox, color, looks_dark};
 
 /// Only for "Ask", the crown and the ring around the address that the user types.
 pub fn crown_red() -> Retained<NSColor> {
@@ -106,10 +109,32 @@ pub fn symbol_of(name: &str, meaning: &str, size: f64, weight: f64) -> Option<Re
 const TILES: [u32; 8] =
     [0x3B_6EA8, 0x2F_855A, 0x9C_4F96, 0xA8_5A1C, 0x2C_7A7B, 0x5A_67B8, 0xA8_476A, 0x5F_6B7A];
 
-/// The first letter of a site on a colour of its own. The icon of the site would cost one
-/// more request.
+thread_local! {
+    /// The icons of the sites that were open since the start.
+    static ICONS: RefCell<HashMap<String, Retained<NSImage>>> = RefCell::default();
+}
+
+pub fn keep_icon(host: &str, icon: Retained<NSImage>) {
+    ICONS.with_borrow_mut(|icons| icons.insert(host.into(), icon));
+}
+
+/// The icon of a site. If we do not have it, the first letter on a colour of its own.
 pub fn tile(host: Option<&str>, size: f64) -> Option<Retained<NSImage>> {
     let host = host.unwrap_or_default();
+    if let Some(icon) = ICONS.with_borrow(|icons| icons.get(host).cloned()) {
+        return Some(image(size, move |area| {
+            // A black icon must be visible in the dark look, and a small one in a large tile.
+            let (large, dark) = (size > 32.0, looks_dark());
+            if large || dark {
+                color(0xFF_FFFF, 0xDF_E3EA).setFill();
+                rounded(area).fill();
+            }
+            let inner = if large { size * 0.6 } else { size - if dark { 2.0 } else { 0.0 } };
+            let edge = (size - inner) / 2.0;
+            let corner = NSPoint::new(area.origin.x + edge, area.origin.y + edge);
+            icon.drawInRect(NSRect::new(corner, NSSize::new(inner, inner)));
+        }));
+    }
     let host = host.strip_prefix("www.").unwrap_or(host);
     let Some(letter) = host.chars().next().filter(char::is_ascii_alphanumeric) else {
         return symbol_of("globe", "", size * 0.85, 0.0);
@@ -125,13 +150,17 @@ pub fn tile(host: Option<&str>, size: f64) -> Option<Retained<NSImage>> {
     Some(image(size, move |area| {
         // The square of the symbol has the same colour, so only its letter is seen.
         fill.setFill();
-        let round = size * 0.24;
-        NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(area, round, round).fill();
+        rounded(area).fill();
         let inner = letter.size();
         let x = area.origin.x + (size - inner.width) / 2.0;
         let corner = NSPoint::new(x, (size - inner.height) / 2.0);
         letter.drawInRect(NSRect::new(corner, inner));
     }))
+}
+
+fn rounded(area: NSRect) -> Retained<NSBezierPath> {
+    let round = area.size.width * 0.24;
+    NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(area, round, round)
 }
 
 /// macOS draws it again for the light and the dark look.

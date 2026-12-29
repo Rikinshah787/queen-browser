@@ -33,7 +33,7 @@ queen-browser --headless --at-once=8 --script='return document.title' https://ex
 
 - A line has `address`, `final` (the address after redirects), `title`, `ms`, and either `result` or `error`. Lines come in the order in which the pages finish.
 - The session is always temporary. All addresses of one command share its cookies.
-- The script can read and change the document, but cannot see the variables of the page's own scripts. If the page goes on to another one, the script runs there.
+- The script can read and change the document, but cannot see the variables of the page's own scripts. If the page goes on to another one while it loads, or as soon as it has loaded, the script runs in that one. If it does so later, the script runs in the first one.
 - A page has 30 seconds for each step. An error page such as "404" is a result, not an error.
 - Questions of a page are cancelled, and its new windows are closed.
 - An invisible window holds the pages, because WebKit slows down pages without one. It takes no clicks and no focus. So someone must be logged in on the Mac, and pages may run slowly while the screen is locked.

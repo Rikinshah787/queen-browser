@@ -14,16 +14,25 @@ use objc2_foundation::NSArray;
 pub fn color(light: u32, dark: u32) -> Retained<NSColor> {
     let (light, dark) = (plain(light), plain(dark));
     let choose = RcBlock::new(move |look: NonNull<NSAppearance>| {
-        // SAFETY: AppKit passes a valid object, and both names are its own constants.
-        let is_dark = unsafe {
-            let names = NSArray::from_slice(&[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]);
-            let best = look.as_ref().bestMatchFromAppearancesWithNames(&names);
-            best.is_some_and(|name| &*name == NSAppearanceNameDarkAqua)
-        };
-        NonNull::from(if is_dark { &*dark } else { &*light })
+        // SAFETY: AppKit passes a valid object.
+        NonNull::from(if is_dark(unsafe { look.as_ref() }) { &*dark } else { &*light })
     });
     // SAFETY: The block owns both colours, so the one that it returns stays valid.
     unsafe { NSColor::colorWithName_dynamicProvider(None, &choose) }
+}
+
+fn is_dark(look: &NSAppearance) -> bool {
+    // SAFETY: Both names are constants of AppKit.
+    unsafe {
+        let names = NSArray::from_slice(&[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]);
+        let best = look.bestMatchFromAppearancesWithNames(&names);
+        best.is_some_and(|name| &*name == NSAppearanceNameDarkAqua)
+    }
+}
+
+/// If something is being drawn for the dark look right now.
+pub fn looks_dark() -> bool {
+    is_dark(&NSAppearance::currentDrawingAppearance())
 }
 
 fn plain(rgb: u32) -> Retained<NSColor> {

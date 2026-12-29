@@ -114,7 +114,10 @@ fn reads_the_last_page() {
 #[test]
 fn pages_run_as_if_they_were_on_screen() {
     let server = Server::start(site);
-    let script = "--script=await new Promise((done) => setTimeout(done, 1000));
+    // It counts the frames. In a page that nobody can see, WebKit draws none. A busy Mac may
+    // need more than a second for these.
+    let script = "--script=const wait = () => new Promise((done) => setTimeout(done, 100));
+        for (let n = 0; n < 80 && document.body.id <= 20; n++) await wait();
         return [document.visibilityState, document.body.id > 20, navigator.globalPrivacyControl]";
     let folder = std::env::temp_dir().join(format!("queen-headless-{}", std::process::id()));
     let pictures = format!("--pictures={}", folder.display());

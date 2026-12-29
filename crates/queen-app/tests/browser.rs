@@ -11,7 +11,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSScreen, NSView, NSWindowButton};
+use objc2_app_kit::{
+    NSApplication, NSBitmapImageRep, NSColorSpace, NSEventModifierFlags, NSScreen, NSView,
+    NSWindowButton,
+};
 use objc2_foundation::{NSIntersectionRect, NSPoint, NSRect, NSSize, NSString};
 use queen_app::shell::{Command, Message, Site, ViewModel, Window};
 use queen_app::tabs::Find;
@@ -45,6 +48,7 @@ fn main() -> ExitCode {
         ("suggestions_while_typing", suggestions_while_typing),
         ("bookmarks_in_a_new_tab", bookmarks_in_a_new_tab),
         ("history_menu_opens_the_last_pages", history_menu_opens_the_last_pages),
+        ("sites_have_their_own_icons", sites_have_their_own_icons),
         ("frames_of_other_sites_cannot_ask", frames_of_other_sites_cannot_ask),
         ("window_opens_on_a_screen", window_opens_on_a_screen),
         ("control_tab_switches_tabs", control_tab_switches_tabs),
@@ -83,6 +87,15 @@ fn site(request: &Request) -> Response {
              scrollTo(0, -5000); try { resizeTo(9000, 9000); moveTo(0, 0) } catch {}</script>",
         ),
         "/link" => Response::html("<title>link</title><a target=_blank href=/b>open</a>"),
+        "/icon" => Response::html(
+            "<title>icon</title><link rel=icon href=/green.svg><script>setInterval(() => {
+             if (navigator.userActivation.isActive) document.title = 'clicked' }, 10)</script>",
+        ),
+        "/green.svg" => Response::html(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'>
+             <rect width='1' height='1' fill='lime'/></svg>",
+        )
+        .with_header("Content-Type", "image/svg+xml"),
         "/now" => Response::html("<script>alert('Now')</script><title>now</title>"),
         "/asks" => Response::html(
             "<title>asks</title><script>
@@ -568,9 +581,18 @@ fn bookmarks_in_a_new_tab() {
     let middle = |view: &NSView| place(view).origin.x + place(view).size.width / 2.0;
     assert!((middle(&row) - middle(&start.field)).abs() < 1.0);
     assert!(!row.hasAmbiguousLayout(), "macOS may also put it beside the middle");
-    // In the smallest window, six of them get smaller, and none is cut off.
+    // The seventh begins a second row, and the first row stays as it is.
     let bookmark = b.window.shown().bookmarks[0].clone();
-    b.window.show(&ViewModel { bookmarks: vec![bookmark; 6].into(), ..b.window.shown() });
+    let show = |count| {
+        let bookmarks = vec![bookmark.clone(); count].into();
+        b.window.show(&ViewModel { bookmarks, ..b.window.shown() });
+        b.window.native().layoutIfNeeded();
+        start.rows().subviews().iter().map(|row| place(&row).size.width).collect::<Vec<_>>()
+    };
+    let one = show(6);
+    assert_eq!(show(7), [one[0], one[0]]);
+    // In the smallest window, six of them get smaller, and none is cut off.
+    show(6);
     b.window.native().setContentSize(NSSize::new(480.0, 420.0));
     b.window.native().layoutIfNeeded();
     let row = place(&start.rows().subviews().firstObject().expect("a row"));
@@ -589,19 +611,46 @@ fn history_menu_opens_the_last_pages() {
     let mtm = MainThreadMarker::new().expect("main thread");
     install_menu(&Commands::default(), mtm);
     let b = Browser::start_in(Some(&folder.0), &[server.url("/a")], (1000.0, 700.0));
-    b.wait_titles(&["A"]);
-    b.type_address(&server.url("/b"));
-    b.wait_titles(&["B"]);
     let bar = NSApplication::sharedApplication(mtm).mainMenu().expect("menu bar");
     let menu = bar.itemWithTitle(&NSString::from_str("History")).and_then(|item| item.submenu());
     let menu = menu.expect("menu");
     let titles = || menu.itemArray().iter().map(|i| i.title().to_string()).collect::<Vec<_>>();
+    // A visit counts when the address is sure, and that is a moment after the title.
+    let first = ["Back", "Forward", "", "A", "", "Clear History…"];
+    assert!(wait_until(|| titles() == first), "{:?}", titles());
+    b.type_address(&server.url("/b"));
     let all = ["Back", "Forward", "", "B", "A", "", "Clear History…"];
     assert!(wait_until(|| titles() == all), "{:?}", titles());
     menu.performActionForItemAtIndex(4);
     b.wait_address(&server.url("/a"));
     b.shell.run(Command::NewPrivateTab);
     assert_eq!(titles(), ["Back", "Forward", "", "Clear History…"]);
+}
+
+fn sites_have_their_own_icons() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/a")]);
+    b.wait_titles(&["A"]);
+    // The colour in the middle of the icon.
+    let color = |tab| {
+        let picture = b.window.tab_strip().title(tab)?.image()?.TIFFRepresentation()?;
+        let picture = NSBitmapImageRep::imageRepWithData(&picture)?;
+        let middle = picture.colorAtX_y(picture.pixelsWide() / 2, picture.pixelsHigh() / 2)?;
+        let middle = middle.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
+        Some((middle.redComponent(), middle.greenComponent()))
+    };
+    let green = |tab| color(tab).is_some_and(|(red, green)| green > 0.9 && red < 0.1);
+    // This page names no icon, and there is none at the usual place.
+    assert!(wait_until(|| server.requests("/favicon.ico").len() == 1));
+    assert!(!green(0), "the letter");
+    b.shell.run(Command::NewTab);
+    b.type_address(&server.other_site_url("/icon"));
+    b.wait_titles(&["A", "icon"]);
+    assert!(wait_until(|| green(1)), "{:?}, {}", color(1), server.requests("/green.svg").len());
+    assert!(!green(0), "it belongs to the other site");
+    // Our script must not count as a click of the user.
+    pump_for(Duration::from_millis(300));
+    b.wait_titles(&["A", "icon"]);
 }
 
 /// The user could be in the middle of a password for the page around the frame.

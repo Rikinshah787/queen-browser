@@ -13,13 +13,13 @@ mod memory;
 mod view;
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use queen_engine::{
     DialogAnswer, DialogId, Engine, EngineError, Event, Exceptions, FileChooserId, PageId,
-    SessionId, SessionKind, WebAddress,
+    SessionId, SessionKind, Untrusted, WebAddress,
 };
 
 use crate::address;
@@ -94,6 +94,8 @@ pub enum Command {
 /// What the shell needs from a window.
 pub trait Window {
     fn show(&self, view: &ViewModel);
+    /// The icon of a site as the script `icon.js` makes it.
+    fn show_icon(&self, host: &str, dots: &[u8]);
     fn page_opened(&self, page: PageId);
     /// The page still exists during this call.
     fn page_closing(&self, page: PageId);
@@ -121,6 +123,10 @@ enum Work {
         text: String,
         found: Result<bool, EngineError>,
     },
+    Icon {
+        host: String,
+        dots: Result<Untrusted<String>, EngineError>,
+    },
 }
 
 #[derive(Default)]
@@ -141,6 +147,8 @@ struct State {
     closed: Vec<(usize, WebAddress)>,
     suggestions: Option<Suggestions>,
     last_find: String,
+    /// The sites that we have asked for their icon since the start.
+    icons: HashSet<String>,
     /// Which site sends the files that are being saved.
     downloads: HashMap<PathBuf, String>,
     blocked_total: usize,
@@ -214,6 +222,7 @@ impl Shell {
                 Some(Work::Command(command)) => self.do_command(command),
                 Some(Work::Event(event)) => self.do_event(event),
                 Some(Work::Found { page, text, found }) => self.show_found(page, &text, found),
+                Some(Work::Icon { host, dots }) => self.show_icon(&host, dots),
                 None => break,
             }
         }

@@ -38,7 +38,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSRect, NSSize, NSString, NSURL};
 use queen_engine::{FileChooserId, Image, PageId};
 use queen_engine_webkit::WebKitEngine;
-use queen_engine_webkit::native::{ShellWindow, window_to_png};
+use queen_engine_webkit::native::{ShellWindow, image_of_dots, window_to_png};
 
 use crate::brand;
 use crate::shell::{Command, Shell, ViewModel, Window};
@@ -304,6 +304,16 @@ impl Window for BrowserWindow {
         }
         if view.recent != before.recent {
             menu::show_history(&view.recent, &self.commands, self.mtm);
+        }
+    }
+
+    fn show_icon(&self, host: &str, dots: &[u8]) {
+        let Some(icon) = image_of_dots(dots) else { return };
+        palette::keep_icon(host, icon);
+        self.tab_strip.draw_icons();
+        let bookmarks = self.shown.borrow().bookmarks.clone();
+        if bookmarks.iter().any(|entry| entry.address.host().as_deref() == Some(host)) {
+            self.start.show_bookmarks(&bookmarks);
         }
     }
 

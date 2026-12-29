@@ -1,4 +1,4 @@
-# Only on this branch: the finished app on a clean Mac, and the choice of the default browser.
+# Only on this branch: why does a site get no icon on this Mac?
 name: Try the app
 
 on:
@@ -17,13 +17,16 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
-      - run: cargo test --release --locked --package queen-app --test bundle -- --ignored --nocapture
+      - run: cargo build --locked --package queen-app --bin queen-browser
+      - name: Without a window
+        run: |
+          read_all() { target/debug/queen-browser --headless "--script=$1" https://www.wikipedia.org/ https://github.com/ https://rikinshah787.github.io/queen-browser/; }
+          echo "a canvas"; read_all "const c = new OffscreenCanvas(8, 8).getContext('2d'); c.fillStyle = 'lime'; c.fillRect(0, 0, 8, 8); return Array.from(c.getImageData(0, 0, 1, 1).data)"
+          echo "a normal canvas"; read_all "const d = document.createElement('canvas'); const c = d.getContext('2d'); c.fillStyle = 'lime'; c.fillRect(0, 0, 8, 8); return Array.from(c.getImageData(0, 0, 1, 1).data)"
+          echo "a picture"; read_all "const i = new Image(); i.src = \"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'><rect width='1' height='1' fill='lime'/></svg>\"; await i.decode(); return i.width"
+          echo "the icon"; read_all "$(sed 's/^return Array.*/const d = brush.getImageData(0, 0, size, size).data; return [d.length, d.filter((n) => n).length, best?.href]/' crates/queen-app/src/icon.js)"
+      - name: With a window
+        if: always()
+        run: cargo test --locked --package queen-app --test browser -- sites_have history_menu
       - if: always()
-        run: scripts/bundle.sh
-      - if: always()
-        run: sh .github/default-browser.sh
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pictures
-          path: "*.png"
+        run: system_profiler SPDisplaysDataType
