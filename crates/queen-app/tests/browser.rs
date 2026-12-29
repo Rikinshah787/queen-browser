@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageRep, NSEventModifierFlags, NSScreen, NSView, NSWindowButton,
+    NSApplication, NSBitmapImageRep, NSColorSpace, NSEventModifierFlags, NSScreen, NSView,
+    NSWindowButton,
 };
 use objc2_foundation::{NSIntersectionRect, NSPoint, NSRect, NSSize, NSString};
 use queen_app::shell::{Command, Message, Site, ViewModel, Window};
@@ -630,20 +631,23 @@ fn sites_have_their_own_icons() {
     let server = Server::start(site);
     let b = Browser::start(&[server.url("/a")]);
     b.wait_titles(&["A"]);
-    let green = |tab| {
+    // The colour in the middle of the icon.
+    let color = |tab| {
         let picture = b.window.tab_strip().title(tab)?.image()?.TIFFRepresentation()?;
         let picture = NSBitmapImageRep::imageRepWithData(&picture)?;
         let middle = picture.colorAtX_y(picture.pixelsWide() / 2, picture.pixelsHigh() / 2)?;
-        Some(middle.greenComponent() > 0.9 && middle.redComponent() < 0.1)
+        let middle = middle.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
+        Some((middle.redComponent(), middle.greenComponent()))
     };
+    let green = |tab| color(tab).is_some_and(|(red, green)| green > 0.9 && red < 0.1);
     // This page names no icon, and there is none at the usual place.
     assert!(wait_until(|| server.requests("/favicon.ico").len() == 1));
-    assert_eq!(green(0), Some(false), "the letter");
+    assert!(color(0).is_some() && !green(0), "the letter");
     b.shell.run(Command::NewTab);
     b.type_address(&server.other_site_url("/icon"));
     b.wait_titles(&["A", "icon"]);
-    assert!(wait_until(|| green(1) == Some(true)));
-    assert_eq!(green(0), Some(false), "it belongs to the other site");
+    assert!(wait_until(|| green(1)), "{:?}, {}", color(1), server.requests("/green.svg").len());
+    assert!(!green(0), "it belongs to the other site");
     // Our script must not count as a click of the user.
     pump_for(Duration::from_millis(300));
     b.wait_titles(&["A", "icon"]);

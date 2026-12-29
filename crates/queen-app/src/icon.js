@@ -21,6 +21,7 @@ const load = async (address) => {
 };
 const usual = () => load('/favicon.ico');
 const image = await (best ? load(best.href).catch(usual) : usual());
-const brush = new OffscreenCanvas(size, size).getContext('2d');
+// It reads the dots back, so the graphics chip is of no use. Some virtual Macs have none.
+const brush = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
 brush.drawImage(image, 0, 0, size, size);
 return Array.from(brush.getImageData(0, 0, size, size).data);
