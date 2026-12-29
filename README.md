@@ -7,6 +7,8 @@
 > [!WARNING]
 > This is an early version for developers. Known security problems are still being fixed. Do not log in to accounts or type anything private in it yet.
 
+![Queen Browser on a Mac, showing its own website](docs/screenshot.png)
+
 ## Why another browser?
 
 Most browsers ask you to trust their privacy promises. We want you to be able to check ours.
