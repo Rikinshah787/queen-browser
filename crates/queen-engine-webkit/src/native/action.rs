@@ -115,7 +115,10 @@ pub enum StandardAction {
     Copy,
     Paste,
     SelectAll,
+    About,
     Hide,
+    HideOthers,
+    ShowAll,
     Minimize,
     Quit,
 }
@@ -133,7 +136,10 @@ pub fn standard_menu_item(
         StandardAction::Copy => sel!(copy:),
         StandardAction::Paste => sel!(paste:),
         StandardAction::SelectAll => sel!(selectAll:),
+        StandardAction::About => sel!(orderFrontStandardAboutPanel:),
         StandardAction::Hide => sel!(hide:),
+        StandardAction::HideOthers => sel!(hideOtherApplications:),
+        StandardAction::ShowAll => sel!(unhideAllApplications:),
         StandardAction::Minimize => sel!(performMiniaturize:),
         StandardAction::Quit => sel!(terminate:),
     };

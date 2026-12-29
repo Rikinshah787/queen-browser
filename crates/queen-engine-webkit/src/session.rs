@@ -4,11 +4,42 @@
 
 //! Storage sessions.
 
-use objc2::MainThreadMarker;
+use std::ffi::{CStr, c_char, c_void};
+
 use objc2::rc::Retained;
-use objc2_foundation::{NSString, NSUUID};
+use objc2::runtime::AnyObject;
+use objc2::{MainThreadMarker, msg_send};
+use objc2_foundation::{NSArray, NSString, NSUUID};
 use objc2_web_kit::WKWebsiteDataStore;
 use queen_engine::{SessionKind, SessionName};
+
+#[link(name = "Network", kind = "framework")]
+unsafe extern "C" {
+    fn nw_endpoint_create_host(host: *const c_char, port: *const c_char) -> *mut AnyObject;
+    fn nw_proxy_config_create_http_connect(
+        proxy: *mut AnyObject,
+        tls: *mut c_void,
+    ) -> *mut AnyObject;
+}
+
+/// The list of proxies that WebKit wants, with one in it.
+pub type Proxy = Retained<NSArray<AnyObject>>;
+
+pub fn proxy(host: &CStr, port: &CStr) -> Option<Proxy> {
+    // SAFETY: Both functions copy what they get, and return a new object that we own, or
+    // null. These objects may be in an `NSArray`.
+    let proxy = unsafe {
+        let endpoint = Retained::from_raw(nw_endpoint_create_host(host.as_ptr(), port.as_ptr()))?;
+        let endpoint = Retained::as_ptr(&endpoint).cast_mut();
+        Retained::from_raw(nw_proxy_config_create_http_connect(endpoint, std::ptr::null_mut()))?
+    };
+    Some(NSArray::from_retained_slice(&[proxy]))
+}
+
+pub fn use_proxy(store: &WKWebsiteDataStore, proxy: &Proxy) {
+    // SAFETY: `objc2-web-kit` leaves out this property. It takes an array of proxies.
+    let _: () = unsafe { msg_send![store, setProxyConfigurations: &**proxy] };
+}
 
 pub fn open_store(kind: &SessionKind, mtm: MainThreadMarker) -> Retained<WKWebsiteDataStore> {
     match kind {

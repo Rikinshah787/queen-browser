@@ -1,0 +1,29 @@
+# Only on this branch: the finished app on a clean Mac, and the choice of the default browser.
+name: Try the app
+
+on:
+  push:
+    branches: [ci-app]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
+      - run: cargo test --release --locked --package queen-app --test bundle -- --ignored --nocapture
+      - if: always()
+        run: scripts/bundle.sh
+      - if: always()
+        run: sh .github/default-browser.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: "*.png"

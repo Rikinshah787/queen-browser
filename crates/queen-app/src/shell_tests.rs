@@ -215,6 +215,7 @@ fn start(addresses: &[&str]) -> Setup {
 /// With a folder, it is the normal session, which keeps things.
 fn start_in(folder: Option<&Path>, settings: Settings, addresses: &[&str]) -> Setup {
     let (engine, window) = (Rc::<FakeEngine>::default(), Rc::<FakeWindow>::default());
+    engine.blocks_trackers.set(Some(true));
     let shell = Shell::new(engine.clone(), window.clone(), SessionId::from_raw(1), settings);
     if let Some(folder) = folder {
         assert!(shell.keep_in(folder, Some("/downloads".into())).is_empty());
@@ -285,6 +286,45 @@ fn one_tab_for_each_address_with_the_first_in_front() {
     let s = start(&["http://127.0.0.1:1/a", "https://b.test/"]);
     assert_eq!((s.view().tabs.len(), s.active()), (2, 1));
     assert_eq!(*s.engine.calls.borrow(), ["open 1 http://127.0.0.1:1/a", "open 2 https://b.test/"]);
+}
+
+#[test]
+fn pages_wait_for_the_list_of_trackers() {
+    let s = start(&[]);
+    s.engine.blocks_trackers.set(None);
+    s.shell.run(Command::SubmitAddress("https://a.test/".into()));
+    let news = || s.engine.emit(Event::StateChanged { page: ONE });
+    news();
+    assert!(s.engine.calls.borrow().is_empty() && s.view().address == "https://a.test/");
+    s.engine.blocks_trackers.set(Some(true));
+    news();
+    news();
+    assert_eq!(*s.engine.calls.borrow(), ["open 1 https://a.test/"]);
+    // The user does not want it any more.
+    s.engine.blocks_trackers.set(None);
+    s.shell.run(Command::SubmitAddress("https://b.test/".into()));
+    s.shell.run(Command::Stop);
+    s.engine.blocks_trackers.set(Some(true));
+    news();
+    assert_eq!(s.last_call(), "stop 1");
+}
+
+#[test]
+fn links_of_other_programs_open_in_front() {
+    let s = start(&[]);
+    let link = |address| Command::OpenLink(WebAddress::parse(address).expect("address"));
+    // The empty tab is enough for the first. The next one leaves the page alone.
+    s.shell.run(link("https://a.test/"));
+    s.shell.run(link("https://b.test/"));
+    assert_eq!((s.view().tabs.len(), s.active()), (2, 2));
+    // A private tab stays as it is, also an empty one.
+    s.shell.run(Command::NewPrivateTab);
+    s.shell.run(link("https://c.test/"));
+    let private: Vec<_> = s.view().tabs.iter().map(|tab| tab.private).collect();
+    assert_eq!(private, [false, false, true, false]);
+    let opened = s.engine.calls.borrow().clone();
+    assert!(opened.len() == 3 && opened[0].ends_with(" https://a.test/"), "{opened:?}");
+    assert!(opened[2] == format!("open {} https://c.test/", s.active()), "{opened:?}");
 }
 
 #[test]
@@ -621,7 +661,10 @@ fn private_tabs_keep_nothing() {
     let settings = Settings { restore: true, ..Settings::default() };
     let s = start_in(Some(&folder.0), settings, &["https://a.test/"]);
     s.engine.finish(ONE, "https://a.test/", "Open");
+    let recent = || s.view().recent.iter().map(|page| page.title.clone()).collect::<Vec<_>>();
+    assert_eq!(recent(), ["Open"]);
     s.shell.run(Command::NewPrivateTab);
+    assert!(recent().is_empty(), "history in a private tab");
     let (session, private) = (s.engine.sessions.borrow()[0], s.page(1));
     let of = |page| s.engine.page_state(page).expect("page").session;
     assert!(s.view().private && s.view().tabs[1].private && !s.view().tabs[0].private);
@@ -640,6 +683,7 @@ fn private_tabs_keep_nothing() {
     // A normal tab knows nothing about them.
     s.shell.run(Command::SelectTab(ONE));
     assert_eq!((s.typed("test"), s.view().private), (vec!["https://a.test/".into()], false));
+    assert_eq!(recent(), ["Open"]);
     for page in [private, opened, s.page(3)] {
         assert_eq!(s.engine.sessions.borrow().len(), 1);
         s.shell.run(Command::CloseTab(page));
@@ -789,6 +833,7 @@ fn suggestions_follow_the_keys() {
     assert_eq!(s.view().suggestions, None);
     s.shell.run(Command::ClearHistory);
     assert!(s.typed("tea").is_empty() && folder.read("history").is_empty());
+    assert!(s.view().recent.is_empty());
 }
 
 /// The words go to the search engine with Enter, and not one letter before.

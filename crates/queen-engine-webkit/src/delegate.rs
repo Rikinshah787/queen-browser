@@ -26,6 +26,9 @@ use crate::engine::Inner;
 use crate::page::FULL_SCREEN;
 use crate::pending::{PendingChooser, PendingDialog};
 
+/// The middle one in the numbers of WebKit, which are not those of AppKit.
+const MIDDLE_BUTTON: isize = 4;
+
 pub struct Ivars {
     /// Weak, because the engine owns the pages and the pages own their delegates.
     engine: Weak<Inner>,
@@ -106,9 +109,11 @@ define_class!(
             let (download, target) =
                 unsafe { (action.shouldPerformDownload(), action.targetFrame()) };
             // SAFETY: Plain getters, on the main thread.
-            let (kind, keys) = unsafe { (action.navigationType(), action.modifierFlags()) };
+            let (kind, keys, button) = unsafe {
+                (action.navigationType(), action.modifierFlags(), action.buttonNumber())
+            };
             let aside = kind == WKNavigationType::LinkActivated
-                && keys.contains(NSEventModifierFlags::Command)
+                && (keys.contains(NSEventModifierFlags::Command) || button == MIDDLE_BUTTON)
                 && target.is_some()
                 && !download;
             let address = request.as_ref().map(|request| request.address.clone());

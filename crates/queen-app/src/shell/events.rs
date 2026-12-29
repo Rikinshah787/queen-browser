@@ -40,7 +40,15 @@ impl Shell {
                 let mut state = self.state.borrow_mut();
                 state.shield &= !state.tabs.is_active(page);
             }
-            Event::StateChanged { .. } => self.look_at(page, false),
+            Event::StateChanged { .. } => {
+                self.look_at(page, false);
+                let waited = self.with_tab(page, |tab| {
+                    tab.requested.clone().filter(|_| std::mem::take(&mut tab.waits))
+                });
+                if let Some(address) = waited.flatten() {
+                    self.navigate(page, address);
+                }
+            }
             Event::LoadFinished { .. } => self.look_at(page, true),
             Event::LoadedInPlace { .. } => {
                 self.with_tab(page, forget_request);

@@ -53,6 +53,8 @@ pub struct Page {
     pub requested: RefCell<Option<Requested>>,
     /// The last address of the load that is under way. A redirect comes from there.
     pub on_the_way: RefCell<Option<WebAddress>>,
+    /// Since when the page may go to another one, until WebKit says that this has begun.
+    pub leaving: Cell<Option<Instant>>,
     /// The document on screen has not answered for a while.
     pub unconfirmed: Cell<bool>,
     /// How many loads have started.
@@ -84,7 +86,7 @@ impl Page {
         world: &WKContentWorld,
         delegate: Retained<Delegate>,
         opened_by_page: bool,
-        full_screen: bool,
+        in_window: bool,
         mtm: MainThreadMarker,
     ) -> Self {
         // SAFETY: Plain constructors and setters of WebKit's configuration objects, on the
@@ -100,7 +102,7 @@ impl Page {
             // Windows may open only after the user does something.
             preferences.setJavaScriptCanOpenWindowsAutomatically(false);
             // A full-screen page can draw a false address bar. See `allow_full_screen`.
-            preferences.setElementFullscreenEnabled(full_screen);
+            preferences.setElementFullscreenEnabled(in_window);
             scripts.addScriptMessageHandler_contentWorld_name(
                 ProtocolObject::from_ref(&*delegate),
                 world,
@@ -113,7 +115,9 @@ impl Page {
         view.set_delegate(delegate.clone());
         // SAFETY: On the main thread. The observers are removed in `Drop`, while both objects are alive.
         unsafe {
-            view.setAllowsBackForwardNavigationGestures(true);
+            // For this, WebKit takes a picture of each page that the user leaves. That is slow,
+            // and nobody swipes where there is no window.
+            view.setAllowsBackForwardNavigationGestures(in_window);
             view.setAllowsMagnification(true);
             // A preview would load a page outside our tabs.
             view.setAllowsLinkPreview(false);
@@ -135,6 +139,7 @@ impl Page {
             opened_by_page,
             requested: RefCell::default(),
             on_the_way: RefCell::default(),
+            leaving: Cell::new(None),
             unconfirmed: Cell::new(false),
             loads: Cell::new(0),
             commits: Cell::new(0),

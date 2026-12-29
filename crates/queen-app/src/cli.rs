@@ -4,11 +4,14 @@
 
 //! Command line options. They are documented in `docs/launch-options.md`.
 //!
-//! None of them opens a port, turns off a protection or changes how pages load.
+//! None of them opens a port or turns off a protection.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
+use objc2::MainThreadMarker;
 use queen_engine::WebAddress;
+use queen_engine_webkit::WebKitEngine;
 
 use crate::address::{self, Input};
 
@@ -19,6 +22,8 @@ pub struct Options {
     pub report_ready: bool,
     /// Width and height of the whole window, in points.
     pub window_size: Option<(f64, f64)>,
+    /// Host and port of an HTTP proxy for everything that pages load.
+    pub proxy: Option<(String, u16)>,
     pub addresses: Vec<WebAddress>,
     pub headless: bool,
     /// What `--headless` runs in each page.
@@ -28,6 +33,18 @@ pub struct Options {
     pub at_once: Option<usize>,
     /// Lets another program use the browser. The addresses are sites that the user trusts.
     pub mcp: bool,
+}
+
+impl Options {
+    pub fn engine(&self, mtm: MainThreadMarker) -> Result<Rc<WebKitEngine>, String> {
+        let engine = Rc::new(WebKitEngine::new(mtm));
+        match &self.proxy {
+            Some((host, port)) if !engine.use_proxy(host, *port) => {
+                Err("macOS does not accept the proxy".into())
+            }
+            _ => Ok(engine),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +62,7 @@ Only http, https and about:blank addresses are accepted.
 
   --temporary-session          Keep nothing on disk, and share nothing with the normal session
   --window-size=WIDTH,HEIGHT   Size of the window in points, for example 1440,900
+  --proxy=HOST:PORT            Load all pages through this HTTP proxy, and nothing without it
   --report-ready               Print {\"event\":\"window-ready\"} when the window can be used
   --version                    Print the version
   --help                       Print this text
@@ -74,6 +92,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             _ => {
                 if let Some(size) = arg.strip_prefix("--window-size=") {
                     options.window_size = Some(window_size(size)?);
+                } else if let Some(address) = arg.strip_prefix("--proxy=") {
+                    options.proxy = Some(proxy(address)?);
                 } else if let Some(code) = arg.strip_prefix("--script=") {
                     options.script = Some(code.into());
                 } else if let Some(folder) = arg.strip_prefix("--pictures=") {
@@ -110,6 +130,17 @@ fn window_size(text: &str) -> Result<(f64, f64), String> {
         (Some(width), Some(height)) => Ok((width.into(), height.into())),
         _ => Err(wrong()),
     }
+}
+
+fn proxy(text: &str) -> Result<(String, u16), String> {
+    let wrong = || format!("--proxy needs HOST:PORT, not {text:?}");
+    let (host, port) = text.rsplit_once(':').ok_or_else(wrong)?;
+    let port = port.parse().ok().filter(|port| *port > 0).ok_or_else(wrong)?;
+    // Nothing but a host: no user name, no path, no second port.
+    let site = WebAddress::parse(&format!("http://{host}/")).ok().and_then(|site| site.host());
+    let plain = host.ends_with(']') || !host.contains(':');
+    let site = site.filter(|site| plain && site.eq_ignore_ascii_case(host)).ok_or_else(wrong)?;
+    Ok((site.trim_matches(['[', ']']).to_owned(), port))
 }
 
 /// The same rules as the address bar, but without searching.
@@ -155,6 +186,12 @@ mod tests {
             "--window-size=1440",
             "--window-size=a,b",
             "--window-size=1e9,900",
+            "--proxy=127.0.0.1",
+            "--proxy=127.0.0.1:0",
+            "--proxy=:8080",
+            "--proxy=http://127.0.0.1:8080",
+            "--proxy=me:secret@proxy.example:8080",
+            "--proxy=proxy.example:1:8080",
             "--headless",
             "--script=return 1",
             "--at-once=0",
@@ -165,6 +202,18 @@ mod tests {
             "",
         ] {
             assert!(run(&[arg]).is_err(), "{arg}");
+        }
+    }
+
+    #[test]
+    fn proxy_is_a_host_and_a_port() {
+        for (text, host) in
+            [("127.0.0.1", "127.0.0.1"), ("Proxy.example", "proxy.example"), ("[::1]", "::1")]
+        {
+            let Ok(Parsed::Run(options)) = run(&[&format!("--proxy={text}:8080")]) else {
+                panic!("{text}")
+            };
+            assert_eq!(options.proxy, Some((host.into(), 8080)));
         }
     }
 

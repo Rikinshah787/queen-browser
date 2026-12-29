@@ -2,13 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Attacks on the window by a page that looks like a public site, and a page that crashes in
-//! full screen. They are here and not in the app, because the app may not contain the calls
-//! for this.
+//! Attacks on the window by a page that looks like a public site, a page that crashes in full
+//! screen, and the middle mouse button. They are here and not in the app, because the app may
+//! not contain the calls for this.
 
 use std::process::ExitCode;
 use std::time::Duration;
 
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_core_graphics::{CGEvent, CGEventField};
 use queen_app::shell::Command;
 use queen_testkit::{Request, Response, Server, pump_for, wait_until};
 
@@ -27,6 +29,7 @@ fn main() -> ExitCode {
         ("s07_public_page_gains_nothing_from_it", public_page_gains_nothing_from_it),
         ("s07_public_address_stays_refused", public_address_stays_refused),
         ("crash_ends_full_screen", crash_ends_full_screen),
+        ("links_open_behind", links_open_behind),
     ])
 }
 
@@ -35,6 +38,9 @@ fn site(r: &Request) -> Response {
     let (path, query) = r.path.split_once('?').unwrap_or((&r.path, ""));
     match path {
         "/shop" => Response::html("<title>shop</title>"),
+        "/links" => Response::html(
+            "<title>links</title><a href=/other style='position:fixed;inset:0'>everywhere</a>",
+        ),
         "/video" => Response::html(
             "<button onclick='document.body.requestFullscreen()'
                style='position:fixed;inset:0;width:100%'>x</button><title>video</title>",
@@ -56,8 +62,7 @@ fn site(r: &Request) -> Response {
 fn at(server: &Server, path: &str, title: &str) -> Browser {
     let b = Browser::start(&[server.url("/other")]);
     b.wait_titles(&["other"]);
-    let page = b.window.active_page().expect("page");
-    send_everything_to(server, &b.engine.view(page).expect("view"));
+    send_everything_to(server, &b.engine);
     b.type_address(&public(server, path));
     b.wait_titles(&[title]);
     b.wait_address(&public(server, path));
@@ -66,6 +71,31 @@ fn at(server: &Server, path: &str, title: &str) -> Browser {
 
 fn public(server: &Server, path: &str) -> String {
     server.url(path).replace("127.0.0.1", "shop.example")
+}
+
+/// With Command or the middle button, the page on screen stays.
+fn links_open_behind() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/links")]);
+    b.wait_titles(&["links"]);
+    let page = b.window.active_page().expect("page");
+    let view = b.engine.view(page).expect("view");
+    let (none, command) = (NSEventModifierFlags::empty(), NSEventModifierFlags::Command);
+    view.mouseDown(&b.mouse(NSEventType::LeftMouseDown, command, &view));
+    view.mouseUp(&b.mouse(NSEventType::LeftMouseUp, command, &view));
+    b.wait_titles(&["links", "other"]);
+    let middle = |kind| {
+        let event = b.mouse(kind, none, &view).CGEvent().expect("event");
+        CGEvent::set_integer_value_field(Some(&event), CGEventField::MouseEventButtonNumber, 2);
+        NSEvent::eventWithCGEvent(&event).expect("event")
+    };
+    view.otherMouseDown(&middle(NSEventType::OtherMouseDown));
+    view.otherMouseUp(&middle(NSEventType::OtherMouseUp));
+    b.wait_titles(&["links", "other", "other"]);
+    assert_eq!(b.window.active_page(), Some(page));
+    view.mouseDown(&b.mouse(NSEventType::LeftMouseDown, none, &view));
+    view.mouseUp(&b.mouse(NSEventType::LeftMouseUp, none, &view));
+    b.wait_titles(&["other", "other", "other"]);
 }
 
 fn router_opens_from_a_public_page() {

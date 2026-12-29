@@ -16,6 +16,8 @@ use crate::settings::SearchEngine;
 use crate::tabs::{Dialog, Find, Tab};
 
 pub(super) const MAX_TITLE: usize = 80;
+/// Pages in the History menu.
+const MAX_RECENT: usize = 15;
 pub(super) const MAX_HOST: usize = 45;
 
 /// Everything the window shows.
@@ -48,6 +50,8 @@ pub struct ViewModel {
     pub bookmarks: Rc<Vec<Entry>>,
     /// The page on screen is one of them.
     pub bookmarked: bool,
+    /// The pages that were visited last. Empty while a private tab is on screen.
+    pub recent: Vec<Entry>,
     pub find: Option<Find>,
     /// In percent, if it is not the normal size.
     pub zoom: Option<u32>,
@@ -235,6 +239,7 @@ impl Shell {
         view.blank = tab.blank;
         view.start = tab.blank && tab.requested.is_none();
         view.private = tab.private;
+        view.recent = state.library.recent(if tab.private { 0 } else { MAX_RECENT });
         view.find = tab.find.clone();
         view.zoom = (tab.zoom != 1.0).then_some((tab.zoom * 100.0).round() as u32);
         view.message = tab.message.clone();

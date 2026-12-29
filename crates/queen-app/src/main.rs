@@ -17,12 +17,11 @@ use queen_app::brand;
 use queen_app::cli::{self, Options, Parsed};
 use queen_app::profile::Profile;
 use queen_app::settings::{self, Settings};
-use queen_app::shell::Shell;
+use queen_app::shell::{Command, Shell};
 use queen_app::window::{BrowserWindow, Commands, install_menu, quit};
 use queen_app::{headless, mcp};
-use queen_engine::{Engine, SessionKind};
-use queen_engine_webkit::WebKitEngine;
-use queen_engine_webkit::native::{after, on_terminate_signal};
+use queen_engine::{Engine, SessionKind, WebAddress};
+use queen_engine_webkit::native::{after, on_open_link, on_terminate_signal};
 
 fn main() -> ExitCode {
     let options = match cli::parse(std::env::args().skip(1)) {
@@ -56,7 +55,9 @@ fn run(options: Options) -> Result<(), String> {
 
     let app = NSApplication::sharedApplication(mtm);
     if options.headless || options.mcp {
-        app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+        // No Dock icon and no menu. `Prohibited` would hide all windows of an app: its pages
+        // would count as hidden, and their pictures would not move.
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         if options.mcp {
             mcp::start(options, mtm)?
         } else {
@@ -78,7 +79,7 @@ fn run(options: Options) -> Result<(), String> {
     };
     notes.extend(profile.note.clone());
 
-    let engine = Rc::new(WebKitEngine::new(mtm));
+    let engine = options.engine(mtm)?;
     let session = engine.open_session(profile.kind.clone()).map_err(|e| e.to_string())?;
     let commands = Commands::default();
     install_menu(&commands, mtm);
@@ -95,6 +96,12 @@ fn run(options: Options) -> Result<(), String> {
     let _assistant = Assistant::new(engine.clone(), window.clone(), mac_model(mtm), search, mtm);
     let shell = Shell::new(engine, window.clone(), session, settings);
     commands.connect(&shell);
+    let open = move |link: String| {
+        if let Ok(address) = WebAddress::parse(&link) {
+            commands.send(Command::OpenLink(address));
+        }
+    };
+    on_open_link(open, mtm);
     if let (Some(folder), SessionKind::Named(_)) = (&folder, &profile.kind) {
         let downloads = std::env::home_dir().map(|home| home.join("Downloads"));
         notes.extend(shell.keep_in(folder, downloads));

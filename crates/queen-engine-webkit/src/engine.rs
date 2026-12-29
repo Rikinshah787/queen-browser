@@ -6,10 +6,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ffi::CString;
 use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -29,6 +30,7 @@ use crate::native::after;
 use crate::page::{self, Page};
 use crate::pending::{PendingChooser, PendingDialog};
 use crate::reply::Once;
+use crate::session::Proxy;
 use crate::{block, elements, input, print, script, session, snapshot, trackers};
 
 /// How long the page on screen may delay a load that the user started.
@@ -79,6 +81,7 @@ pub struct Inner {
     choosers: RefCell<HashMap<FileChooserId, (PageId, PendingChooser)>>,
     pages: RefCell<HashMap<PageId, Rc<Page>>>,
     sessions: RefCell<HashMap<SessionId, Session>>,
+    proxy: RefCell<Option<Proxy>>,
 }
 
 impl WebKitEngine {
@@ -101,6 +104,7 @@ impl WebKitEngine {
             choosers: RefCell::default(),
             pages: RefCell::default(),
             sessions: RefCell::default(),
+            proxy: RefCell::default(),
         }));
         let weak = engine.0.this.clone();
         trackers::when_ready(mtm, move |list| {
@@ -120,6 +124,19 @@ impl WebKitEngine {
     /// and no time after that. False if there is no list.
     pub fn wait_for_trackers(&self) -> bool {
         trackers::wait()
+    }
+
+    /// Loads all pages through an HTTP proxy, also in sessions that open later. If it does not
+    /// answer, nothing loads. False if macOS does not accept the address.
+    pub fn use_proxy(&self, host: &str, port: u16) -> bool {
+        let (host, port) = (CString::new(host), CString::new(port.to_string()));
+        let proxy = host.ok().zip(port.ok()).and_then(|(host, port)| session::proxy(&host, &port));
+        let Some(proxy) = proxy else { return false };
+        for session in self.0.sessions.borrow().values() {
+            session::use_proxy(&session.store, &proxy);
+        }
+        *self.0.proxy.borrow_mut() = Some(proxy);
+        true
     }
 
     /// Lets pages that open from now on fill the screen after the user did something. The caller
@@ -203,6 +220,7 @@ impl Inner {
                     // A page that WebKit kept in memory comes back without a response.
                     self.guard(&from, to.as_ref());
                 }
+                self.expect_leaving(page, &from, to.as_ref());
                 *from.on_the_way.borrow_mut() = to;
             }
             return true;
@@ -214,6 +232,32 @@ impl Inner {
             reason,
         });
         false
+    }
+
+    /// WebKit tells that a load has begun only some time after we have allowed it. For another
+    /// site, it needs a new process first. Meanwhile the page on screen is not the last one.
+    fn expect_leaving(&self, id: PageId, page: &Page, to: Option<&WebAddress>) {
+        let stays = |to: &WebAddress| {
+            let now = page.address.borrow();
+            to.has_fragment() && now.as_ref().is_some_and(|now| now.same_document(to))
+        };
+        if to.is_some_and(stays) || page.leaving.get().is_some() {
+            return;
+        }
+        let start = Some(Instant::now());
+        page.leaving.set(start);
+        let weak = self.this.clone();
+        after(BEGIN_LIMIT, move || {
+            let Some(engine) = weak.upgrade() else { return };
+            let Ok(page) = engine.page(id) else { return };
+            // SAFETY: A plain getter, on the main thread.
+            if page.leaving.get() != start || unsafe { page.view.isLoading() } {
+                return;
+            }
+            // The page has stopped it, and WebKit does not report that.
+            let message = "the page did not go on".into();
+            engine.failed(id, None, false, LoadError { kind: LoadErrorKind::Cancelled, message });
+        });
     }
 
     /// If this file may be saved. Otherwise it tells the host application.
@@ -319,6 +363,7 @@ impl Inner {
         let Ok(page) = self.page(id) else { return };
         let requested = page.end_request(navigation);
         *page.on_the_way.borrow_mut() = None;
+        page.leaving.set(None);
         self.guard(&page, page.address.borrow().as_ref());
         self.guard_calls(&page, page.address.borrow().as_ref());
         self.emit(Event::LoadFailed { page: id, committed, requested, error });
@@ -379,6 +424,7 @@ impl Inner {
         {
             requested.begun = true;
         }
+        page.leaving.set(None);
         page.loads.set(page.loads.get() + 1);
         self.emit(Event::LoadStarted { page: id });
     }
@@ -392,6 +438,7 @@ impl Inner {
         let Ok(page) = self.page(id) else { return };
         page.end_request(navigation);
         *page.on_the_way.borrow_mut() = None;
+        page.leaving.set(None);
         page.view.leave_full_screen();
         if !self.exceptions.borrow().calls.is_empty() {
             page.repeat_settings();
@@ -566,10 +613,10 @@ impl Inner {
     ) -> PageId {
         let id = PageId::from_raw(self.next());
         let delegate = Delegate::new(self.this.clone(), id, self.mtm);
-        let full_screen = self.on_full_screen.borrow().is_some();
+        let in_window = self.on_full_screen.borrow().is_some();
         let (world, mtm) = (&self.world, self.mtm);
         let page =
-            Page::new(session, configuration, world, delegate, opened_by_page, full_screen, mtm);
+            Page::new(session, configuration, world, delegate, opened_by_page, in_window, mtm);
         // SAFETY: On the main thread, before the page loads anything.
         unsafe { page.scripts.addContentRuleList(&self.blocked) };
         page.set_scripts(&self.world, &self.exceptions.borrow().calls);
@@ -697,6 +744,9 @@ impl Engine for WebKitEngine {
     fn open_session(&self, kind: SessionKind) -> Result<SessionId> {
         let id = SessionId::from_raw(self.0.next());
         let store = session::open_store(&kind, self.0.mtm);
+        if let Some(proxy) = &*self.0.proxy.borrow() {
+            session::use_proxy(&store, proxy);
+        }
         let name = match kind {
             SessionKind::Temporary => None,
             SessionKind::Named(name) => Some(name),
@@ -767,7 +817,7 @@ impl Engine for WebKitEngine {
             unconfirmed: page.unconfirmed.get(),
             address: page.address.borrow().clone(),
             title: Untrusted::new(title),
-            loading,
+            loading: loading || page.leaving.get().is_some(),
             can_go_back,
             can_go_forward,
             main_frame: page.frames.borrow().main(),
