@@ -30,6 +30,7 @@ struct App {
 impl App {
     fn build() -> Self {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = root.canonicalize().expect("the folder of the source code");
         let id = format!("local.queen.browser.test{}", std::process::id());
         let out = root.join("target/test-bundle");
         let output = Command::new(root.join("scripts/bundle.sh"))

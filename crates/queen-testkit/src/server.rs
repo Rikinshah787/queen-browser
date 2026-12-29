@@ -32,6 +32,7 @@ pub struct Response {
     headers: Vec<(String, String)>,
     body: String,
     delay: Duration,
+    rest: (Duration, String),
 }
 
 impl Response {
@@ -41,6 +42,7 @@ impl Response {
             headers: vec![("Content-Type".into(), "text/html; charset=utf-8".into())],
             body: body.into(),
             delay: Duration::ZERO,
+            rest: Default::default(),
         }
     }
 
@@ -64,6 +66,12 @@ impl Response {
 
     pub fn after(mut self, delay: Duration) -> Self {
         self.delay = delay;
+        self
+    }
+
+    /// The document is not complete until this has arrived as well.
+    pub fn with_rest(mut self, delay: Duration, text: &str) -> Self {
+        self.rest = (delay, text.into());
         self
     }
 }
@@ -169,10 +177,12 @@ fn send(mut stream: TcpStream, response: &Response) -> std::io::Result<()> {
     let mut head = format!(
         "HTTP/1.1 {} x\r\nContent-Length: {}\r\nConnection: close\r\n",
         response.status,
-        response.body.len()
+        response.body.len() + response.rest.1.len()
     );
     for (name, value) in &response.headers {
         head += &format!("{name}: {value}\r\n");
     }
-    stream.write_all(format!("{head}\r\n{}", response.body).as_bytes())
+    stream.write_all(format!("{head}\r\n{}", response.body).as_bytes())?;
+    thread::sleep(response.rest.0);
+    stream.write_all(response.rest.1.as_bytes())
 }

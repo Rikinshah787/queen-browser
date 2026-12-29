@@ -22,7 +22,14 @@ screencapture -x 3-chosen.png
 handler
 open "https://example.com/?from=another+program"; sleep 8
 screencapture -x 4-link.png
+sleep 20
+screencapture -x 4b-link-later.png
 events 'tell process "Queen Browser" to get name of every menu item of menu 1 of menu bar item "History" of menu bar 1'
+pgrep -fl queen-browser
+open -a Safari "https://example.com/?in=safari"; sleep 25
+screencapture -x 6-safari.png
+"$app/Contents/MacOS/queen-browser" --headless --pictures=pictures-headless https://example.com/
+cp pictures-headless/1.png 7-headless.png
 open "x-apple.systempreferences:com.apple.Desktop-Settings.extension"; sleep 8
 screencapture -x 5-settings.png
 true

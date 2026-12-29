@@ -362,10 +362,14 @@ impl Inner {
     ) {
         let Ok(page) = self.page(id) else { return };
         let requested = page.end_request(navigation);
-        *page.on_the_way.borrow_mut() = None;
-        page.leaving.set(None);
-        self.guard(&page, page.address.borrow().as_ref());
-        self.guard_calls(&page, page.address.borrow().as_ref());
+        // If the page on screen did not load to its end, the reason can be that the next one is
+        // on its way.
+        if !committed {
+            *page.on_the_way.borrow_mut() = None;
+            page.leaving.set(None);
+            self.guard(&page, page.address.borrow().as_ref());
+            self.guard_calls(&page, page.address.borrow().as_ref());
+        }
         self.emit(Event::LoadFailed { page: id, committed, requested, error });
     }
 

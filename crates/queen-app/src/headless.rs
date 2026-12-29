@@ -171,11 +171,11 @@ impl Headless {
             Event::LoadFailed { requested: true, error, .. } => {
                 self.done(page, Err(format!("{:?}: {}", error.kind, error.message)));
             }
-            Event::LoadFailed { .. } => {
+            Event::LoadFailed { committed, .. } => {
                 if let Some(job) = self.open.borrow_mut().get_mut(&page)
                     && job.step != Step::Clearing
                 {
-                    (job.step, job.last) = (Step::Reading, true);
+                    (job.step, job.last) = (Step::Reading, !committed);
                 }
                 self.read(page);
             }

@@ -17,6 +17,12 @@ fn then(script: &str) -> Response {
     ))
 }
 
+/// Goes on while it still loads.
+fn early(to: &str) -> Response {
+    Response::html(format!("first<script>location = '{to}'</script>"))
+        .with_rest(Duration::from_millis(300), " and more")
+}
+
 fn site(r: &Request) -> Response {
     match r.path.as_str() {
         "/other" => {
@@ -26,6 +32,8 @@ fn site(r: &Request) -> Response {
         "/timer" => then("setTimeout(() => location = '/built', 1)"),
         "/form" => then("document.forms[0].submit()"),
         "/meta" => Response::html("<meta http-equiv=refresh content='0; url=/built'>first"),
+        "/early" => early("/built"),
+        "/early-file" => early("/file"),
         "/hash" => then("location.hash = 'x'"),
         "/saves" => then("location = '/file'"),
         "/file" => Response::html("x").with_header("Content-Disposition", "attachment"),
@@ -87,13 +95,13 @@ fn reads_pages() {
 #[test]
 fn reads_the_last_page() {
     let server = Server::start(site);
-    let go_on = ["/other", "/timer", "/form", "/meta"];
+    let go_on = ["/other", "/timer", "/form", "/meta", "/early"];
     // These only look as if they go on. Nobody may wait for that.
-    let stay = ["/hash", "/saves"];
+    let stay = ["/hash", "/saves", "/early-file"];
     let urls: Vec<_> = go_on.iter().chain(&stay).map(|path| server.url(path)).collect();
     let args: Vec<_> = urls.iter().map(String::as_str).collect();
     let (code, lines) = run(&args);
-    assert_eq!((code, lines.len()), (Some(0), 6), "{lines:?}");
+    assert_eq!((code, lines.len()), (Some(0), 8), "{lines:?}");
     for line in &lines {
         let address = line["address"].as_str().expect("address");
         let text =

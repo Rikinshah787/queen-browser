@@ -1066,6 +1066,7 @@ fn local_network_site(r: &Request) -> Response {
              <a id=name href='http://localhost:{port}/local?name'>x</a>
              <a id=lan href='http://192.168.1.1:{port}/local?lan'>x</a>
              <a id=window target=_blank href='{local}?window'>x</a>
+             <a id=early target=_blank rel=opener href='/early'>x</a>
              <a id=redirect href='/away?{local}?redirect'>x</a>
              <a id=good href='http://other.example:{port}/fine'>x</a>
              <form method=post action='{local}?form'><button id=form>x</button></form>"
@@ -1101,6 +1102,11 @@ fn local_network_site(r: &Request) -> Response {
             if first { Response::html(page) } else { Response::redirect(&format!("{local}?again")) }
                 .with_header("Cache-Control", "no-store")
         }
+        // It still loads when it goes to a public site, and that one leads back to this Mac.
+        "/early" => Response::html(format!(
+            "<script>location = 'http://other.example:{port}/away?{local}?early'</script>"
+        ))
+        .with_rest(Duration::from_millis(600), "more"),
         "/slow-local" => {
             Response::html("<title>slow local</title>").after(Duration::from_millis(600))
         }
@@ -1279,6 +1285,12 @@ fn user_can_reach_local_network() {
     let before = server.requests("/local").len();
     b.start(b.page, &(public("/away?") + &server.url("/local")));
     b.wait_event("refusal", |e| matches!(e, Event::LoadFailed { requested: true, .. }));
+    assert_eq!(server.requests("/local").len(), before);
+    // Nor may one that a local page opens. A window with an opener stays in the same process.
+    b.open(&server.url("/start"));
+    b.events.borrow_mut().clear();
+    b.click("#early");
+    b.wait_event("refusal", |e| matches!(e, Event::NavigationBlocked { main_frame: true, .. }));
     assert_eq!(server.requests("/local").len(), before);
 }
 
