@@ -82,10 +82,11 @@ impl Browser {
         if let Some(folder) = folder {
             assert!(shell.keep_in(folder, None).is_empty());
         }
-        window.open_behind();
         let addresses: Vec<_> =
             addresses.iter().map(|a| WebAddress::parse(a).expect("address")).collect();
+        // In the same order as in the app.
         shell.start(&addresses, None);
+        window.open_behind();
         Self { engine, window, shell }
     }
 

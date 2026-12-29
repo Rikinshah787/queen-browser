@@ -48,7 +48,7 @@ if [ -n "$missing" ]; then
 fi
 
 step "Tests"
-cargo test --workspace --locked
+cargo test --workspace --locked --no-fail-fast
 
 step "Dependencies: licenses, vulnerabilities, sources"
 cargo deny --locked check

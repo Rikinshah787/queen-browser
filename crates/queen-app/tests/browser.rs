@@ -422,7 +422,9 @@ fn tabs_take_the_place_of_the_title_bar() {
     window.layoutIfNeeded();
     let strip = b.window.tab_strip();
     let (row, tab) = (place(&strip.view), place(&strip.title(0).expect("tab")));
-    assert_eq!(row.origin.y + row.size.height, 700.0, "the tabs start at the top: {row:?}");
+    // On a small screen macOS makes the window lower than we asked for.
+    let top = window.frame().size.height;
+    assert_eq!(row.origin.y + row.size.height, top, "the tabs start at the top: {row:?}");
     for button in [NSWindowButton::CloseButton, NSWindowButton::ZoomButton] {
         let button = place(&window.standardWindowButton(button).expect("button"));
         let middle = |area: NSRect| area.origin.y + area.size.height / 2.0;
@@ -746,8 +748,11 @@ fn private_tabs_keep_their_promise() {
     let (server, folder) = (Server::start(site), Folder::new("promise"));
     let b = Browser::start_in(Some(&folder.0), &[server.url("/count")], (1000.0, 700.0));
     b.wait_titles(&["1 1"]);
+    // A page counts as visited when it has confirmed its address, a moment after its title.
+    b.wait_site(&server.host());
     b.type_address(&server.url("/count"));
     b.wait_titles(&["2 2"]);
+    b.wait_site(&server.host());
     let open = |titles: &[&str]| {
         assert!(b.press("N"));
         b.type_address(&server.url("/count"));

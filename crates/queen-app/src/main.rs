@@ -103,8 +103,10 @@ fn run(options: Options) -> Result<(), String> {
         }
     }
 
-    window.open();
+    // First the page and then the window: WebKit starts its programs while macOS draws, and
+    // the window is laid out only once.
     shell.start(&options.addresses, (!notes.is_empty()).then(|| notes.join(" ")));
+    window.open();
     app.activate();
     if options.report_ready {
         after(Duration::ZERO, move || report_ready(window));
