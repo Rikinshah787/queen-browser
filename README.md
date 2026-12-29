@@ -13,7 +13,9 @@
 
 Most browsers ask you to trust their privacy promises. We want you to be able to check ours.
 
-The plan is a **privacy receipt**: a list of every place your data went, including everything the built-in AI agent sent, that anyone can compare with the real network traffic. It is not built yet. We are testing whether it can be fully honest, and we will publish the answer either way.
+The plan is a **privacy receipt**: a list of the places your web traffic went, including what the built-in AI agent sent, that anyone can compare with the real network traffic. It is not built yet.
+
+Our first tests show a limit: macOS makes some security checks of its own, such as Apple's phishing check, that our method does not see. The receipt will have to say so. We will publish the full test report.
 
 ## Build it
 
