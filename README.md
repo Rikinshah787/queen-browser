@@ -66,6 +66,7 @@ We measured this ourselves, and nobody outside the project has repeated it yet. 
 ## What is missing
 
 - **Not there yet:** extensions, sync, saved passwords, a settings window, the [privacy receipt](docs/research/06-privacy-receipt.md) that we want to build next.
+- **Ads on YouTube** still appear. They come from the same servers as the videos, and version 0.3.0 can only block whole servers. The same goes for other sites that send their ads themselves. We are working on it.
 - **The assistant is small.** It did all 22 tasks that we built it with, and 6 of 10 [new tasks on real websites](docs/research/data/07-assistant/README.md). It can misread a page, so read what it asks you.
 - **Security:** we know some gaps and list them in [docs/architecture.md](docs/architecture.md). Nobody outside the project has reviewed the code yet.
 
