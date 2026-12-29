@@ -1,0 +1,43 @@
+# Builds the app from the public code on a Mac of GitHub, and signs a statement about it.
+# Anyone can check that statement:
+#   gh attestation verify Queen-Browser.zip --repo Rikinshah787/queen-browser
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [ci-test]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
+      - run: scripts/bundle.sh
+      - run: |
+          ditto -c -k --keepParent "target/bundle/Queen Browser.app" Queen-Browser.zip
+          shasum -a 256 Queen-Browser.zip | tee Queen-Browser.zip.sha256
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: Queen-Browser.zip
+      - if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Queen-Browser.zip Queen-Browser.zip.sha256 \
+            --draft --prerelease --verify-tag --title "Queen Browser $GITHUB_REF_NAME" --generate-notes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Queen-Browser
+          path: Queen-Browser.zip
