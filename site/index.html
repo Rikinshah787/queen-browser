@@ -196,6 +196,44 @@
       <p>Beats Brave. Tie with System WebKit and Chrome.</p>
     </div>
     <div class="chart">
+      <h3>Memory with one page <span>MiB, lower is better</span></h3>
+      <dl>
+        <dt>System WebKit</dt><dd><i style="--part:0.306"></i>85.5</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.351"></i>98</dd>
+        <dt>Brave</dt><dd><i style="--part:0.667"></i>186</dd>
+        <dt>Chrome</dt><dd><i style="--part:1.000"></i>279</dd>
+      </dl>
+      <p>Beats Brave and Chrome. Loses to System WebKit.</p>
+    </div>
+    <div class="chart">
+      <h3>Memory with ten tabs <span>MiB, lower is better</span></h3>
+      <dl>
+        <dt>Brave</dt><dd><i style="--part:0.739"></i>622</dd>
+        <dt>System WebKit</dt><dd><i style="--part:0.973"></i>819</dd>
+        <dt>Chrome</dt><dd><i style="--part:0.998"></i>840</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:1.000"></i>841</dd>
+      </dl>
+      <p>Tie with Chrome. Loses to System WebKit and Brave.</p>
+    </div>
+    <div class="chart">
+      <h3>Read 1 page without a window <span>milliseconds, lower is better</span></h3>
+      <dl>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.676"></i>213</dd>
+        <dt>Brave</dt><dd><i style="--part:0.989"></i>312</dd>
+        <dt>Chrome</dt><dd><i style="--part:1.000"></i>315</dd>
+      </dl>
+      <p>Beats Brave and Chrome.</p>
+    </div>
+    <div class="chart">
+      <h3>Read 100 pages without a window <span>milliseconds, lower is better</span></h3>
+      <dl>
+        <dt>Chrome</dt><dd><i style="--part:0.776"></i>836</dd>
+        <dt>Brave</dt><dd><i style="--part:0.895"></i>963</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:1.000"></i>1,076</dd>
+      </dl>
+      <p>Loses to Brave and Chrome.</p>
+    </div>
+    <div class="chart">
       <h3>Speedometer 3.1, web apps <span>points, higher is better</span></h3>
       <dl>
         <dt>Chrome</dt><dd><i style="--part:1.000"></i>63.1</dd>
@@ -216,7 +254,7 @@
       <p>Beats Brave and Chrome. Tie with System WebKit.</p>
     </div>
     </div>
-    <p>A gap that is not larger than the spread of the runs counts as a tie. We measured this ourselves and nobody has repeated it yet, so please do: <a href="https://github.com/Rikinshah787/queen-browser/blob/main/bench/README.md">script</a> and <a href="https://github.com/Rikinshah787/queen-browser/tree/main/bench/results">raw data</a>. The numbers of this version for memory and for reading pages without a window are being measured. They follow here.</p>
+    <p>A gap that is not larger than the spread of the runs counts as a tie. We measured this ourselves and nobody has repeated it yet, so please do: <a href="https://github.com/Rikinshah787/queen-browser/blob/main/bench/README.md">script</a> and <a href="https://github.com/Rikinshah787/queen-browser/tree/main/bench/results">raw data</a>.</p>
   </section>
 
   <section id="get">
