@@ -503,16 +503,28 @@ fn busy_page_is_not_confirmed() {
     let b = Browser::start(&[server.url("/named")]);
     b.wait_site(&server.host());
     b.type_address(&server.other_site_url("/busy-start"));
-    let seen = std::cell::Cell::new(false);
+    let (start, mut last, mut pause) = (Instant::now(), Instant::now(), Duration::ZERO);
+    // What the address bar has shown, and since when. This explains a failure.
+    let mut shown: Vec<(Duration, String, String)> = Vec::new();
     let arrived = wait_until(|| {
-        let text = b.window.site_text();
+        pause = pause.max(last.elapsed());
+        last = Instant::now();
+        let (text, address) = (b.window.site_text(), b.window.address_text());
         if text == "Site not confirmed" {
-            seen.set(true);
-            assert_eq!(b.window.address_text(), "");
+            assert_eq!(address, "");
         }
-        text == format!("Not secure: {}", server.host().replace("127.0.0.1", "localhost"))
+        let done =
+            text == format!("Not secure: {}", server.host().replace("127.0.0.1", "localhost"));
+        if shown.last().is_none_or(|(_, t, a)| (t, a) != (&text, &address)) {
+            shown.push((start.elapsed(), text, address));
+        }
+        done
     });
-    assert!(arrived && seen.get(), "arrived {arrived}, warned {}", seen.get());
+    let warned = shown.iter().any(|(_, text, _)| text == "Site not confirmed");
+    if std::env::var_os("QUEEN_SHOW_TIMES").is_some() {
+        println!("longest pause {pause:?}, shown {shown:?}");
+    }
+    assert!(arrived && warned, "arrived {arrived}, longest pause {pause:?}, shown {shown:?}");
     b.wait_address(&server.other_site_url("/busy-start"));
 }
 

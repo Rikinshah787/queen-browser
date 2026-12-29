@@ -1,0 +1,32 @@
+# Repeats one test, to find out why it fails now and then. Only on this branch.
+name: Repeat one test
+
+on:
+  push:
+    branches: [busy-test]
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
+      - run: cargo test --locked -p queen-app --test attacks --no-run
+      - name: 25 quiet runs, then 25 with a busy Mac
+        env:
+          QUEEN_SHOW_TIMES: 1
+        run: |
+          bad=0
+          for i in $(seq 1 50); do
+            if [ $i = 26 ]; then for n in 1 2 3 4; do yes > /dev/null & done; fi
+            echo "== run $i"
+            cargo test --locked --quiet -p queen-app --test attacks -- s12_busy || bad=$((bad + 1))
+          done
+          echo "failed: $bad of 50"
+          [ $bad = 0 ]
