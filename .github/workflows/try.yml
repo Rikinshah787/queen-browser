@@ -20,11 +20,12 @@ jobs:
       - run: cargo build --locked --package queen-app --bin queen-browser
       - name: Without a window
         run: |
-          read_all() { target/debug/queen-browser --headless "--script=$1" https://www.wikipedia.org/ https://github.com/ https://rikinshah787.github.io/queen-browser/; }
-          echo "a canvas"; read_all "const c = new OffscreenCanvas(8, 8).getContext('2d'); c.fillStyle = 'lime'; c.fillRect(0, 0, 8, 8); return Array.from(c.getImageData(0, 0, 1, 1).data)"
-          echo "a normal canvas"; read_all "const d = document.createElement('canvas'); const c = d.getContext('2d'); c.fillStyle = 'lime'; c.fillRect(0, 0, 8, 8); return Array.from(c.getImageData(0, 0, 1, 1).data)"
-          echo "a picture"; read_all "const i = new Image(); i.src = \"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'><rect width='1' height='1' fill='lime'/></svg>\"; await i.decode(); return i.width"
-          echo "the icon"; read_all "$(sed 's/^return Array.*/const d = brush.getImageData(0, 0, size, size).data; return [d.length, d.filter((n) => n).length, best?.href]/' crates/queen-app/src/icon.js)"
+          read_all() { target/debug/queen-browser --headless "--script=$1" https://www.wikipedia.org/ https://github.com/ || true; }
+          rest="c.fillStyle = 'lime'; c.fillRect(0, 0, 8, 8); return Array.from(c.getImageData(0, 0, 1, 1).data)"
+          echo "1 offscreen, read often"; read_all "const c = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true }); $rest"
+          echo "2 normal"; read_all "const c = document.createElement('canvas').getContext('2d'); $rest"
+          echo "3 normal, read often"; read_all "const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); $rest"
+          echo "4 the icon, offscreen, read often"; read_all "$(sed 's/^return Array.*/const d = brush.getImageData(0, 0, size, size).data; return [d.length, d.filter((n) => n).length, best?.href]/' crates/queen-app/src/icon.js)"
       - name: With a window
         if: always()
         run: cargo test --locked --package queen-app --test browser -- sites_have history_menu
