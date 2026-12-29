@@ -20,4 +20,4 @@ for l in p.stdout:
     if prev.get(h)!=b:
         out.write(json.dumps({'t':int(time.time()*1000),'svc':cur,'cls':cl,'proto':k[:4],'new':h not in prev,'d':b-prev.get(h,0),'c':h%100000})+'\n');out.flush();prev[h]=b
     if time.time()>end:break
-p.kill()
+subprocess.run(['/usr/bin/pkill','-P',str(p.pid)]);p.kill() # script's own child would go on without it

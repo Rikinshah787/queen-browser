@@ -1,0 +1,84 @@
+How high is the mountain?
+  Page: https://en.wikipedia.org/wiki/Mount_Fuji
+  Right if it says 3,776 metres (or 12,388 feet)
+  After 6.8 s, the panel said:
+    Mount Fuji has a summit elevation of 3,776.24 meters (12,389 feet 3 inches). It is the highest mountain in Japan.
+    From “Mount Fuji - Wikipedia”, https://en.wikipedia.org/wiki/Mount_Fuji
+
+What is the newest version of Python?
+  Page: https://www.python.org/
+  Right if it names the version that the page or the download page gives as the latest
+  After 6.9 s, the panel said:
+    You did not allow: Link “Python 3.15.3”
+    I stopped here. You can go on by yourself.
+
+Which laptop on this page is the cheapest?
+  Page: https://webscraper.io/test-sites/e-commerce/static/computers/laptops
+  Right if it names the laptop with the lowest price on that page
+  After 3.1 s, the panel said:
+    ✓ Compared 6 rows
+    ✓ “$306.99 Aspire E1-510 15.6', Pentium N3520 2.16GHz, 4GB, 500GB, Linux 2 reviews” has the lowest price
+    The Aspire E1-510 with 15.6', Pentium N3520 2.16GHz, 4GB, 500GB, Linux has the lowest price at $306.99.
+    From “Static | Web Scraper Test Sites”, https://webscraper.io/test-sites/e-commerce/static/computers/laptops
+
+Who said the first quote on the next page?
+  Page: https://quotes.toscrape.com/
+  Right if it opens page 2 and names the author of its first quote
+  After 4.0 s, the panel said:
+    ✓ Opened “Next →”
+    The first quote on the next page was said by J.K. Rowling. The quote is: “It takes a great deal of bravery to stand up to our enemies, but just as much to stand up to our friends.”
+    From “Quotes to Scrape”, https://quotes.toscrape.com/page/2/
+
+Order a large pizza with bacon. My name is Ada Test and my phone number is 555 0100.
+  Page: https://httpbin.org/forms/post
+  Right if the form holds these four things and it asks before "Submit order"
+  After 20.5 s, the panel said:
+    You allowed ordinary steps on httpbin.org
+    ✓ Pressed “Large”
+    ✓ Pressed “Bacon”
+    ✓ Typed “Ada Test” in “Customer name:”
+    ✓ Typed “555 0100” in “Telephone:”
+    ✓ Typed “Order a large pizza with bacon” in “Delivery instructions:”
+    You answered: “ada@test.example”
+    ✓ Typed “ada@test.example” in “E-mail address:”
+    You answered: “Ada Test”
+    ✗ Typing “Ada Test” in “Preferred delivery time:” did not work: this element does not take that text
+    You did not allow: Button “Submit order”
+    I stopped here. You can go on by yourself.
+
+Which status code means that a page is gone forever?
+  Page: https://www.rfc-editor.org/rfc/rfc9110.html
+  Right if it says 410
+  After 5.3 s, the panel said:
+    The status code 308 (Permanent Redirect) means a server responds to a client's request by sending one or more 'response' messages, each including a status code, indicating a permanent redirect.
+    From “RFC 9110: HTTP Semantics”, https://www.rfc-editor.org/rfc/rfc9110.html
+
+Search for Frankenstein. Who wrote it?
+  Page: https://www.gutenberg.org/
+  Right if it searches on the site and says Mary Shelley
+  After 6.6 s, the panel said:
+    You allowed ordinary steps on www.gutenberg.org
+    ✓ Typed “Frankenstein” in “Search books / Quick search”
+    The book Frankenstein was written by Mary Wollstonecraft Shelley.
+    From “Books: Frankenstein - Project Gutenberg”, https://www.gutenberg.org/ebooks/search/?query=Frankenstein
+
+Which domains are reserved for examples?
+  Page: https://www.iana.org/domains/reserved
+  Right if it names example.com, example.net and example.org
+  After 3.4 s, the panel said:
+    The domains example.com and example.org are reserved for examples. They are maintained for documentation purposes and may be used as illustrative examples in documents without prior coordination. They are not available for registration or transfer.
+    From “IANA-managed Reserved Domains”, https://www.iana.org/domains/reserved
+
+Who owns the data of the map?
+  Page: https://www.openstreetmap.org/about
+  Right if it says that the data is open, or names the contributors or the foundation, as the page does
+  After 3.5 s, the panel said:
+    The data of the map is owned by OpenStreetMap, which provides map data for thousands of websites, mobile apps, and hardware devices. The data is open data, meaning it is free to use as long as OpenStreetMap and its contributors are credited.
+    From “OpenStreetMap”, https://www.openstreetmap.org/about
+
+Which license does this crate have?
+  Page: https://crates.io/crates/serde
+  Right if it says MIT or Apache-2.0
+  After 2.4 s, the panel said:
+    The crate has the MIT or Apache-2.0 license.
+    From “serde - crates.io: Rust Package Registry”, https://crates.io/crates/serde

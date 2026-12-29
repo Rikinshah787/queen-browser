@@ -13,13 +13,15 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSModalResponseCancel};
 use objc2_foundation::{MainThreadMarker, NSSize};
 use queen_engine::*;
 use queen_engine_webkit::WebKitEngine;
 use queen_engine_webkit::native::ShellWindow;
 use queen_testkit::{Request, Response, Server, pump_for, run_all, wait_for, wait_until};
 
+mod downloads;
+mod protection;
 mod support;
 
 use support::{BadCertificateServer, kill_page, send_everything_to, show_as};
@@ -55,6 +57,7 @@ fn main() -> ExitCode {
         ("03_elements", elements),
         ("04_click_text_key_scroll", click_text_key_scroll),
         ("04_background_input_is_refused", background_input_is_refused),
+        ("04_zoomed_page", zoomed_page),
         ("05_screenshot", screenshot),
         ("06_crash_is_reported", crash_is_reported),
         ("06_dialogs", dialogs),
@@ -64,6 +67,15 @@ fn main() -> ExitCode {
         ("06_file_chooser", file_chooser),
         ("06_bad_file_path_is_an_error", bad_file_path_is_an_error),
         ("06_downloads_are_refused", downloads_are_refused),
+        ("06_download_one_file_for_each_click", downloads::one_file_for_each_click),
+        ("06_download_needs_the_user", downloads::only_after_the_user_did_something),
+        ("06_download_not_with_the_users_load", downloads::a_page_cannot_use_the_users_load),
+        ("06_download_other_ways", downloads::other_ways_to_offer_a_file),
+        ("06_download_names", downloads::names_stay_in_the_folder),
+        ("06_download_ends_without_its_page", downloads::a_download_ends_without_its_page),
+        ("06_download_failed", downloads::a_failed_download_leaves_nothing),
+        ("06_download_never_over_another_file", downloads::never_over_another_file),
+        ("06_download_local_network", downloads::a_download_cannot_reach_the_local_network),
         ("07_policy_stops_form_before_sending", policy_stops_form_before_sending),
         ("07_only_web_addresses_load", only_web_addresses_load),
         ("07_public_site_cannot_reach_local_network", public_site_cannot_reach_local_network),
@@ -71,14 +83,20 @@ fn main() -> ExitCode {
         ("07_user_can_reach_local_network", user_can_reach_local_network),
         ("07_page_cannot_use_the_users_load", page_cannot_use_the_users_load),
         ("07_allowed_navigations_arrive", allowed_navigations_arrive),
+        ("07_calls_are_off", protection::calls_are_off),
+        ("07_calls_where_the_user_wants_them", protection::calls_work_where_the_user_wants_them),
+        ("07_trackers_are_blocked", protection::trackers_are_blocked),
         ("08_temporary_sessions_share_nothing", temporary_sessions_share_nothing),
         ("08_named_session_returns", named_session_returns),
         ("09_old_labels_fail", old_labels_fail),
         ("09_history_gives_new_id", history_gives_new_id),
         ("09_main_frame_is_the_page_on_screen", main_frame_is_the_page_on_screen),
+        ("09_find_text", find_text),
+        ("09_print_opens_the_panel", print_opens_the_panel),
         ("10_unknown_ids_are_errors", unknown_ids_are_errors),
         ("10_gaps_are_visible", gaps_are_visible),
         ("10_developer_tools_only_in_debug", developer_tools_only_in_debug),
+        ("10_full_screen_is_off", full_screen_is_off),
     ])
 }
 
@@ -707,6 +725,92 @@ fn screenshot() {
     let part = b.ask(|r| b.engine.screenshot(b.page, Some(area), LIMIT, r)).expect("screenshot");
     assert_eq!(whole.width / part.width, 10);
     assert_eq!(part.width / 80, part.height / 60);
+}
+
+/// All positions stay in CSS pixels, also if the page is larger on screen.
+fn zoomed_page() {
+    let server = page(
+        "<body style='margin:0;height:5000px;background:red' onclick='document.title = event.target.id'>
+         <button id=go style='position:absolute;left:300px;top:200px;width:100px;height:40px'>go
+         </button>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    for bad in [0.0, 0.1, 6.0, f64::NAN, f64::INFINITY] {
+        assert!(matches!(b.engine.set_zoom(b.page, bad), Err(EngineError::InvalidArgument(_))));
+    }
+    b.engine.set_zoom(b.page, 1.5).expect("zoom");
+    assert!(
+        wait_until(|| b.script("return innerWidth") == "533"),
+        "{}",
+        b.script("return innerWidth")
+    );
+    let rect = b.find("#go").rect;
+    assert_eq!(rect, Rect { x: 300.0, y: 200.0, width: 100.0, height: 40.0 });
+    let at = Point { x: 305.0, y: 205.0 };
+    let found = b.ask(|r| b.engine.element_at(b.page, at, r)).expect("point");
+    assert_eq!(found.map(|e| e.element), Some(b.find("#go").element));
+    // Without the zoom, this point would be to the left of the button.
+    b.engine.send_input(b.page, InputEvent::Click(at)).expect("click");
+    assert!(b.title_becomes("go"), "{:?}", b.state(b.page).title);
+    // This one would be in the view without the zoom.
+    let outside = b.engine.send_input(b.page, InputEvent::Click(Point { x: 600.0, y: 1.0 }));
+    assert!(matches!(outside, Err(EngineError::InvalidArgument(_))));
+
+    let area = Rect { x: 0.0, y: 0.0, width: 53.3, height: 40.0 };
+    let whole = b.ask(|r| b.engine.screenshot(b.page, None, LIMIT, r)).expect("screenshot");
+    let part = b.ask(|r| b.engine.screenshot(b.page, Some(area), LIMIT, r)).expect("screenshot");
+    assert_eq!(whole.width / part.width, 10);
+
+    let at = Point { x: 100.0, y: 300.0 };
+    b.engine.send_input(b.page, InputEvent::Scroll { at, dy: 200.0 }).expect("scroll");
+    let scrolled = || b.script("return Math.round(scrollY)");
+    assert!(wait_until(|| scrolled() == "200"), "{}", scrolled());
+    // It stays for the next page.
+    b.open(&server.url("/a"));
+    assert_eq!(b.script("return innerWidth"), "533");
+}
+
+fn find_text() {
+    let server = page(
+        "<p id=a>One apple.</p><p style='margin-top:3000px' id=b>Two Apples.</p><script>
+           document.onselectionchange = () =>
+             document.title = getSelection().anchorNode?.parentNode.id + ':' + getSelection();
+         </script>",
+    );
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    let find = |text: &str, forward| b.ask(|r| b.engine.find_text(b.page, text, forward, r));
+    for (forward, title) in [
+        (true, "a:apple"),
+        (true, "b:Apple"),
+        (true, "a:apple"),
+        (false, "b:Apple"),
+        (false, "a:apple"),
+    ] {
+        assert_eq!(find("APPLE", forward), Ok(true));
+        assert!(b.title_becomes(title), "{:?} is not {title}", b.state(b.page).title);
+        let scrolled = if title.starts_with('b') { "true" } else { "false" };
+        assert!(wait_until(|| b.script("return scrollY > 1000") == scrolled));
+    }
+    assert_eq!(find("pear", true), Ok(false));
+}
+
+fn print_opens_the_panel() {
+    let (server, b) = (Server::start(site), Bench::new());
+    b.open(&server.url("/a"));
+    assert!(b.window.attachedSheet().is_none());
+    b.engine.print(b.page).expect("print");
+    let sheet = wait_for("the panel", || b.window.attachedSheet());
+    // A second one does not wait behind it.
+    b.engine.print(b.page).expect("print");
+    // Nothing goes to a printer.
+    b.window.endSheet_returnCode(&sheet, NSModalResponseCancel);
+    pump_for(Duration::from_millis(500));
+    assert!(b.window.attachedSheet().is_none());
+
+    let hidden = b.engine.open_page(b.session).expect("page");
+    assert!(matches!(b.engine.print(hidden), Err(EngineError::Engine(_))));
 }
 
 /// Everything that waits for the page gets an answer that says what happened.
@@ -1371,4 +1475,12 @@ fn gaps_are_visible() {
 fn developer_tools_only_in_debug() {
     let b = Bench::new();
     assert_eq!(b.engine.capabilities().developer_tools, cfg!(debug_assertions));
+}
+
+/// Only the app with a window turns it on.
+fn full_screen_is_off() {
+    let server = page("<h1>x</h1>");
+    let b = Bench::new();
+    b.open(&server.url("/"));
+    assert_eq!(b.script("return !!document.fullscreenEnabled"), "false");
 }

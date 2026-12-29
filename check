@@ -31,16 +31,16 @@ cargo fmt --all --check
 step "Lint"
 cargo clippy --workspace --all-targets --locked -- -D warnings
 
-step "Unsafe code only in the WebKit crate"
+step "Unsafe code only in the crates that call macOS"
 if grep -rnE '\bunsafe[[:space:]]*(\{|fn|impl|extern|trait|\()' crates --include='*.rs' \
-  | grep -v '^crates/queen-engine-webkit/'; then
-  echo "These lines must move to crates/queen-engine-webkit." >&2
+  | grep -vE '^crates/(queen-engine-webkit|queen-mac-model)/'; then
+  echo "These lines must move to queen-engine-webkit or queen-mac-model." >&2
   exit 1
 fi
 
 step "License notice in every source file"
 missing=$(find check branding.env Cargo.toml deny.toml rustfmt.toml scripts crates -type f \
-  \( -name '*.rs' -o -name '*.toml' -o -name '*.sh' -o -name '*.js' -o -name '*.plist' -o -name '*.env' -o -name check \) \
+  \( -name '*.rs' -o -name '*.swift' -o -name '*.toml' -o -name '*.sh' -o -name '*.js' -o -name '*.plist' -o -name '*.env' -o -name check \) \
   -exec grep -L 'https://mozilla.org/MPL/2.0/' {} +) || true
 if [ -n "$missing" ]; then
   printf 'No MPL notice in:\n%s\n' "$missing" >&2
@@ -48,7 +48,7 @@ if [ -n "$missing" ]; then
 fi
 
 step "Tests"
-cargo test --workspace --locked
+cargo test --workspace --locked --no-fail-fast
 
 step "Dependencies: licenses, vulnerabilities, sources"
 cargo deny --locked check

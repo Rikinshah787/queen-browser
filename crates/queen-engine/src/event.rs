@@ -2,6 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use std::path::PathBuf;
+
 use crate::{BlockReason, DialogId, FileChooserId, FrameId, LoadError, PageId, Untrusted};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +89,8 @@ pub enum Event {
         message: Untrusted<String>,
         /// The site that opened it, which can be a frame inside the page.
         origin: Untrusted<String>,
+        /// The page itself asks, and not a frame inside it.
+        main_frame: bool,
     },
     /// The page waits until `Engine::answer_file_chooser` is called.
     FileChooserOpened {
@@ -106,6 +110,12 @@ pub enum Event {
         opened: PageId,
         address: Untrusted<String>,
     },
+    /// The user clicked a link with Command: it belongs in a tab of its own. The page
+    /// itself does not move.
+    TabRequested {
+        page: PageId,
+        address: Untrusted<String>,
+    },
     /// The script of a page that was opened by another page wants to close it.
     CloseRequested {
         page: PageId,
@@ -118,6 +128,19 @@ pub enum Event {
         /// False if it came from a frame inside the page and the user did nothing
         /// in the page just before.
         expected: bool,
+    },
+    /// A file from this address is being saved. One `DownloadEnded` with the same file
+    /// follows, also if the page is gone by then.
+    DownloadStarted {
+        page: PageId,
+        address: Untrusted<String>,
+        file: PathBuf,
+    },
+    DownloadEnded {
+        page: PageId,
+        file: PathBuf,
+        /// Why the file is not complete. Nothing is left in the folder then.
+        error: Option<String>,
     },
     PermissionDenied {
         page: PageId,
@@ -146,8 +169,11 @@ impl Event {
             | Self::DialogOpened { page, .. }
             | Self::FileChooserOpened { page, .. }
             | Self::WindowOpened { page, .. }
+            | Self::TabRequested { page, .. }
             | Self::CloseRequested { page }
             | Self::DownloadBlocked { page, .. }
+            | Self::DownloadStarted { page, .. }
+            | Self::DownloadEnded { page, .. }
             | Self::PermissionDenied { page, .. }
             | Self::PageCrashed { page } => *page,
         }

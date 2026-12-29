@@ -48,7 +48,8 @@ fn clean(text: &str, max_chars: usize, keep_lines: bool) -> String {
         }
         let c = match c {
             '\n' if keep_lines => '\n',
-            c if c.is_whitespace() || c.is_control() => ' ',
+            // The last one is a blank character that does not count as a space.
+            c if c.is_whitespace() || c.is_control() || c == '\u{2800}' => ' ',
             c => c,
         };
         if c == ' ' && last_was_space {
@@ -72,7 +73,7 @@ fn is_hidden(c: char) -> bool {
         '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}'..='\u{1160}' | '\u{180E}'
         | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}'
         | '\u{3164}' | '\u{FEFF}' | '\u{FFA0}' | '\u{FFF9}'..='\u{FFFB}'
-        | '\u{E0000}'..='\u{E007F}')
+        | '\u{E0000}'..='\u{E0FFF}')
 }
 
 #[cfg(test)]
@@ -85,7 +86,7 @@ mod tests {
 
     #[test]
     fn removes_line_breaks_and_control_characters() {
-        assert_eq!(line("a\n\n b\u{7}\tc "), "a b c");
+        assert_eq!(line("a\n\n b\u{7}\tc \u{2800}\u{2800} d"), "a b c d");
     }
 
     #[test]

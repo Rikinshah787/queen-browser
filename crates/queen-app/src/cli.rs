@@ -26,6 +26,8 @@ pub struct Options {
     /// Where `--headless` saves a picture of each page.
     pub pictures: Option<PathBuf>,
     pub at_once: Option<usize>,
+    /// Lets another program use the browser. The addresses are sites that the user trusts.
+    pub mcp: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +55,10 @@ Without a window, always in a temporary session:
                                return document.body.innerText
   --pictures=FOLDER            Also save a picture of each page: 1.png, 2.png and so on
   --at-once=NUMBER             How many pages to open at the same time, 1 to 64. Default: 4
+
+For AI tools, also without a window and in a temporary session:
+  --mcp                        Speak the Model Context Protocol on standard input and output.
+                               Addresses after it are sites where ordinary steps need no OK
 ";
 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
@@ -64,6 +70,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
             "--temporary-session" => options.temporary_session = true,
             "--report-ready" => options.report_ready = true,
             "--headless" => options.headless = true,
+            "--mcp" => options.mcp = true,
             _ => {
                 if let Some(size) = arg.strip_prefix("--window-size=") {
                     options.window_size = Some(window_size(size)?);
@@ -86,6 +93,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
     if options.headless && options.addresses.is_empty() {
         return Err("--headless needs an address".into());
     }
+    if options.headless && options.mcp {
+        return Err("--headless and --mcp do not go together".into());
+    }
     if only && !options.headless {
         return Err("--script, --pictures and --at-once need --headless".into());
     }
@@ -103,7 +113,7 @@ fn window_size(text: &str) -> Result<(f64, f64), String> {
 }
 
 /// The same rules as the address bar, but without searching.
-fn address(text: &str) -> Result<WebAddress, String> {
+pub(crate) fn address(text: &str) -> Result<WebAddress, String> {
     match address::parse(text) {
         Input::Address(address) => Ok(address),
         Input::Refused(reason) => Err(format!("{text:?}: {reason}")),
@@ -156,6 +166,13 @@ mod tests {
         ] {
             assert!(run(&[arg]).is_err(), "{arg}");
         }
+    }
+
+    #[test]
+    fn mcp_takes_sites_to_trust() {
+        let Ok(Parsed::Run(options)) = run(&["--mcp", "example.com"]) else { panic!() };
+        assert!(options.mcp && options.addresses.len() == 1);
+        assert!(run(&["--mcp"]).is_ok() && run(&["--mcp", "--headless", "example.com"]).is_err());
     }
 
     #[test]

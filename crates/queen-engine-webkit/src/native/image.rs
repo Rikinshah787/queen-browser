@@ -2,8 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSWindow};
-use objc2_foundation::NSDictionary;
+use objc2::AnyThread;
+use objc2::rc::Retained;
+use objc2_app_kit::{
+    NSBitmapImageFileType, NSBitmapImageRep, NSColorSpace, NSDeviceRGBColorSpace, NSImage, NSWindow,
+};
+use objc2_foundation::{NSDictionary, NSSize};
 use queen_engine::Image;
 
 pub fn image_to_png(image: &NSImage) -> Option<Image> {
@@ -11,16 +15,40 @@ pub fn image_to_png(image: &NSImage) -> Option<Image> {
     bitmap_to_png(&*NSBitmapImageRep::imageRepWithData(&data)?)
 }
 
-/// A picture of a window as it is drawn now, with its title bar.
+/// A picture of a window as it looks now, with the page in it and two pixels for each
+/// point. It needs no permission, and the window does not move or flash.
 pub fn window_to_png(window: &NSWindow) -> Option<Image> {
     let content = window.contentView()?;
-    // The view around the content draws the background and the title bar.
+    // The view around the content draws the background and the buttons of the window.
     // SAFETY: The window keeps this view alive, and we are on the main thread.
     let view = unsafe { content.superview() }.unwrap_or(content);
     let area = view.bounds();
-    let bitmap = view.bitmapImageRepForCachingDisplayInRect(area)?;
+    let bitmap = empty_bitmap(area.size)?;
     view.cacheDisplayInRect_toBitmapImageRep(area, &bitmap);
     bitmap_to_png(&bitmap)
+}
+
+fn empty_bitmap(size: NSSize) -> Option<Retained<NSBitmapImageRep>> {
+    // SAFETY: Without memory of ours, the bitmap makes its own, and zero means that it finds
+    // the length of a row by itself. The numbers fit to each other: four parts of 8 bits.
+    let bitmap = unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            std::ptr::null_mut(),
+            (size.width * 2.0) as isize,
+            (size.height * 2.0) as isize,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            0,
+            0,
+        )
+    }?;
+    let bitmap = bitmap.bitmapImageRepByRetaggingWithColorSpace(&NSColorSpace::sRGBColorSpace())?;
+    bitmap.setSize(size);
+    Some(bitmap)
 }
 
 fn bitmap_to_png(bitmap: &NSBitmapImageRep) -> Option<Image> {

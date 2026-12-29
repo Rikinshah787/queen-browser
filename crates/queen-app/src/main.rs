@@ -12,14 +12,15 @@ use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use queen_app::assistant::{Assistant, mac_model};
 use queen_app::brand;
 use queen_app::cli::{self, Options, Parsed};
-use queen_app::headless;
 use queen_app::profile::Profile;
 use queen_app::settings::{self, Settings};
 use queen_app::shell::Shell;
 use queen_app::window::{BrowserWindow, Commands, install_menu, quit};
-use queen_engine::Engine;
+use queen_app::{headless, mcp};
+use queen_engine::{Engine, SessionKind};
 use queen_engine_webkit::WebKitEngine;
 use queen_engine_webkit::native::{after, on_terminate_signal};
 
@@ -54,9 +55,13 @@ fn run(options: Options) -> Result<(), String> {
     on_terminate_signal(move || quit(mtm)).map_err(|e| e.to_string())?;
 
     let app = NSApplication::sharedApplication(mtm);
-    if options.headless {
+    if options.headless || options.mcp {
         app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
-        headless::start(options, mtm)?;
+        if options.mcp {
+            mcp::start(options, mtm)?
+        } else {
+            headless::start(options, mtm)?
+        }
         app.run();
         return Ok(());
     }
@@ -85,11 +90,23 @@ fn run(options: Options) -> Result<(), String> {
         move || quit(mtm),
         mtm,
     );
+    let search = settings.search.clone();
+    let search = Rc::new(move |words: &str| search.address(words).ok());
+    let _assistant = Assistant::new(engine.clone(), window.clone(), mac_model(mtm), search, mtm);
     let shell = Shell::new(engine, window.clone(), session, settings);
     commands.connect(&shell);
+    if let (Some(folder), SessionKind::Named(_)) = (&folder, &profile.kind) {
+        let downloads = std::env::home_dir().map(|home| home.join("Downloads"));
+        notes.extend(shell.keep_in(folder, downloads));
+        if options.window_size.is_none() {
+            window.remember_place();
+        }
+    }
 
-    window.open();
+    // First the page and then the window: WebKit starts its programs while macOS draws, and
+    // the window is laid out only once.
     shell.start(&options.addresses, (!notes.is_empty()).then(|| notes.join(" ")));
+    window.open();
     app.activate();
     if options.report_ready {
         after(Duration::ZERO, move || report_ready(window));

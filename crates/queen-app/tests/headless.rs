@@ -4,7 +4,7 @@
 
 //! Starts the program with `--headless`, as a script would.
 
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use queen_testkit::{Request, Response, Server};
@@ -112,4 +112,51 @@ fn a_page_cannot_disturb_the_next_one() {
             |n: usize| &lines.iter().find(|l| l["address"] == urls[n]).expect("line")["result"];
         assert_eq!([of(1), of(2), of(3)], ["by a script", "by a script", "slow"], "{lines:?}");
     }
+}
+
+/// Scripts and agents do this, and at the first start each program wants to make the block
+/// lists.
+#[test]
+fn many_can_start_at_once() {
+    let server = Server::start(site);
+    // Here the program finds no lists that are ready.
+    let folder = std::env::temp_dir().join(format!("queen-many-{}", std::process::id()));
+    let (program, lists) = (folder.join("queen-browser"), folder.join("lists"));
+    std::fs::create_dir_all(&lists).expect("temporary folder");
+    std::fs::copy(env!("CARGO_BIN_EXE_queen-browser"), &program).expect("copy of the program");
+    let start_ten = |trackers: &str| {
+        std::fs::write(lists.join("trackers.txt"), trackers).expect("list");
+        let start = |_| {
+            let mut command = Command::new(&program);
+            command.args(["--headless", &server.url("/built")]);
+            command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("start")
+        };
+        let all: Vec<_> = (0..10).map(start).collect();
+        for one in all {
+            let output = one.wait_with_output().expect("the end of the program");
+            let text = |bytes| String::from_utf8_lossy(bytes).into_owned();
+            // It would also say here that it blocks no trackers.
+            assert_eq!(text(&output.stderr), "");
+            assert!(text(&output.stdout).contains("by a script"), "{}", text(&output.stdout));
+        }
+        let files = std::fs::read_dir(folder.join("target/lists")).expect("compiled lists");
+        let files = files.map(|file| file.expect("file").path());
+        files.map(|file| (std::fs::read(&file).expect("compiled list").len(), file)).collect()
+    };
+
+    let mut first: Vec<_> = start_ten("one.example");
+    assert_eq!(first.len(), 2);
+    // A list that is only half there is made again.
+    for (length, file) in &first {
+        let half = std::fs::read(file).expect("compiled list")[..length / 2].to_vec();
+        std::fs::write(file, half).expect("compiled list");
+    }
+    let mut again = start_ten("one.example");
+    first.sort();
+    again.sort();
+    assert_eq!(first, again);
+    // A new list takes the place of the old one.
+    let other = start_ten("other.example");
+    assert_eq!((other.len(), other.iter().filter(|one| first.contains(one)).count()), (2, 1));
+    std::fs::remove_dir_all(&folder).expect("remove temporary folder");
 }

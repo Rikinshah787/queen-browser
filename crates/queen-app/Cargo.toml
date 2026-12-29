@@ -20,9 +20,12 @@ name = "queen-browser"
 path = "src/main.rs"
 
 [dependencies]
+queen-agent.workspace = true
 queen-engine.workspace = true
 queen-engine-webkit.workspace = true
+queen-mac-model.workspace = true
 block2.workspace = true
+dispatch2.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
@@ -34,9 +37,25 @@ queen-testkit.workspace = true
 
 # These tests need the main thread, so they have their own `main`.
 [[test]]
+name = "assistant_privacy"
+harness = false
+
+[[test]]
+name = "together"
+harness = false
+
+[[test]]
 name = "browser"
 harness = false
 
 [[test]]
+name = "assistant"
+harness = false
+
+[[test]]
 name = "attacks"
+harness = false
+
+[[test]]
+name = "full_screen"
 harness = false

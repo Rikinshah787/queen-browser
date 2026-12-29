@@ -30,7 +30,7 @@ pub use policy::{
     check_reach,
 };
 pub use types::{
-    DialogAnswer, ElementInfo, Image, InputEvent, Key, PageState, Point, Rect, SessionKind,
-    SessionName,
+    DialogAnswer, ElementInfo, Exceptions, Image, InputEvent, Key, PageState, Point, Rect,
+    SessionKind, SessionName,
 };
 pub use untrusted::Untrusted;

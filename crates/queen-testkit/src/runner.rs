@@ -16,6 +16,7 @@ use objc2_foundation::{MainThreadMarker, NSDate, ns_string};
 pub type Test = (&'static str, fn());
 
 /// Runs the tests one after another. Arguments select tests by part of their name.
+/// `QUEEN_SKIP_TESTS` has the full names of those that a Mac without a real screen cannot do.
 pub fn run_all(tests: &[Test]) -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--list") {
@@ -25,8 +26,14 @@ pub fn run_all(tests: &[Test]) -> ExitCode {
     let wanted: Vec<_> = args.iter().filter(|a| !a.starts_with('-')).collect();
     let is_wanted = |name: &str| wanted.is_empty() || wanted.iter().any(|w| name.contains(*w));
 
+    let skipped = std::env::var("QUEEN_SKIP_TESTS").unwrap_or_default();
+
     let (mut passed, mut failed) = (0, Vec::new());
     for (name, test) in tests.iter().filter(|(name, _)| is_wanted(name)) {
+        if skipped.split(' ').any(|skip| skip == *name) {
+            println!("test {name} ... SKIPPED, as QUEEN_SKIP_TESTS wants");
+            continue;
+        }
         let start = Instant::now();
         let ok = catch_unwind(AssertUnwindSafe(test)).is_ok();
         let time = start.elapsed().as_secs_f64();

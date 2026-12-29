@@ -7,12 +7,14 @@
 // Each test program uses only a part of this.
 #![allow(dead_code)]
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 
-use objc2::MainThreadMarker;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSEvent, NSEventModifierFlags, NSEventType,
+    NSScreen, NSView,
 };
 use objc2_foundation::{NSPoint, NSString};
 use queen_app::settings::Settings;
@@ -21,6 +23,23 @@ use queen_app::window::{BrowserWindow, Commands};
 use queen_engine::{Engine, InputEvent, SessionKind, WebAddress};
 use queen_engine_webkit::WebKitEngine;
 use queen_testkit::{run_all, wait_for, wait_until};
+
+/// An empty folder that goes away after the test.
+pub struct Folder(pub PathBuf);
+
+impl Folder {
+    pub fn new(name: &str) -> Self {
+        let folder = std::env::temp_dir().join(format!("queen-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("test folder");
+        Self(folder)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 pub fn run(tests: &'static [(&'static str, fn())]) -> ExitCode {
     let mtm = MainThreadMarker::new().expect("main thread");
@@ -42,6 +61,12 @@ impl Browser {
     }
 
     pub fn start_with_size(addresses: &[String], size: (f64, f64)) -> Self {
+        Self::start_in(None, addresses, size)
+    }
+
+    /// With a folder, the browser keeps history and bookmarks there. Its session is still a
+    /// temporary one.
+    pub fn start_in(folder: Option<&Path>, addresses: &[String], size: (f64, f64)) -> Self {
         let mtm = MainThreadMarker::new().expect("main thread");
         let engine = Rc::new(WebKitEngine::new(mtm));
         let session = engine.open_session(SessionKind::Temporary).expect("session");
@@ -49,10 +74,19 @@ impl Browser {
         let window = BrowserWindow::new(engine.clone(), commands.clone(), Some(size), || {}, mtm);
         let shell = Shell::new(engine.clone(), window.clone(), session, Settings::default());
         commands.connect(&shell);
-        window.open_behind();
+        // A new window opens on the screen of the app in front, and that one may show nothing.
+        // WebKit gives such a page no full screen.
+        if let Some(first) = NSScreen::screens(mtm).firstObject() {
+            window.native().setFrameOrigin(first.visibleFrame().origin);
+        }
+        if let Some(folder) = folder {
+            assert!(shell.keep_in(folder, None).is_empty());
+        }
         let addresses: Vec<_> =
             addresses.iter().map(|a| WebAddress::parse(a).expect("address")).collect();
+        // In the same order as in the app.
         shell.start(&addresses, None);
+        window.open_behind();
         Self { engine, window, shell }
     }
 
@@ -70,9 +104,34 @@ impl Browser {
         .expect("key event")
     }
 
+    /// Sends a key to whatever has the keyboard focus in the window.
+    pub fn plain_key(&self, code: u16, text: &str) {
+        self.window.native().sendEvent(&self.key(code, text, NSEventModifierFlags::empty()));
+    }
+
+    /// Clicks in the middle of one of our own views, like a person with a mouse.
+    pub fn click_view(&self, view: &NSView) {
+        let area = view.convertRect_toView(view.bounds(), None);
+        let middle = NSPoint::new(
+            area.origin.x + area.size.width / 2.0,
+            area.origin.y + area.size.height / 2.0,
+        );
+        let window = self.window.native();
+        let event = |kind| {
+            NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                kind, middle, NSEventModifierFlags::empty(), 0.0, window.windowNumber(), None, 0, 1, 1.0,
+            )
+            .expect("mouse event")
+        };
+        // A button waits for the end of the click, so the end must be there before the start.
+        let app = NSApplication::sharedApplication(window.mtm());
+        app.postEvent_atStart(&event(NSEventType::LeftMouseUp), true);
+        window.sendEvent(&event(NSEventType::LeftMouseDown));
+    }
+
     /// Presses Command and a key, like macOS does it for the window in front.
     pub fn press(&self, key: &str) -> bool {
-        let shift = matches!(key, "{" | "}");
+        let shift = matches!(key, "{" | "}" | "T" | "N" | "G");
         let mut flags = NSEventModifierFlags::Command;
         if shift {
             flags |= NSEventModifierFlags::Shift;
@@ -123,7 +182,24 @@ impl Browser {
         if ok { dialog.click_ok() } else { dialog.click_cancel() }
     }
 
-    /// Clicks an element of the page in front.
+    /// A click of the user in the middle of the page in front.
+    pub fn user_clicks_page(&self) {
+        let page = self.window.active_page().expect("page");
+        let view = self.engine.view(page).expect("view");
+        let (size, window) = (view.bounds().size, view.window().expect("window"));
+        let middle = NSPoint::new(size.width / 2.0, size.height / 2.0);
+        let middle = view.convertPoint_toView(middle, None);
+        let event = |kind| {
+            NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                kind, middle, NSEventModifierFlags::empty(), 0.0, window.windowNumber(), None, 0, 1, 1.0,
+            )
+            .expect("mouse event")
+        };
+        view.mouseDown(&event(NSEventType::LeftMouseDown));
+        view.mouseUp(&event(NSEventType::LeftMouseUp));
+    }
+
+    /// Clicks an element of the page in front, like the assistant does.
     pub fn click_page(&self, selector: &str) {
         let page = self.window.active_page().expect("page");
         let found = wait_for(selector, || {

@@ -8,24 +8,27 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2::{MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_foundation::{
-    NSKeyValueObservingOptions, NSObjectNSKeyValueObserverRegistration, NSProcessInfo, NSString,
+    NSKeyValueObservingOptions, NSNumber, NSObjectNSKeyValueObserverRegistration, NSProcessInfo,
+    NSString,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKNavigation, WKUserContentController, WKUserScript, WKUserScriptInjectionTime,
-    WKWebViewConfiguration, WKWebsiteDataStore,
+    WKContentWorld, WKNavigation, WKPreferences, WKUserContentController, WKUserScript,
+    WKUserScriptInjectionTime, WKWebViewConfiguration, WKWebsiteDataStore,
 };
 use queen_engine::{NavigationCause, NavigationRequest, Reach, SessionId, WebAddress};
+use serde_json::json;
 
 use crate::delegate::Delegate;
 use crate::frames::Frames;
 use crate::view::PageView;
 
 const MESSAGE_NAME: &str = "queen";
-const OBSERVED: [&str; 6] =
-    ["title", "URL", "loading", "canGoBack", "canGoForward", "hasOnlySecureContent"];
+pub const FULL_SCREEN: &str = "fullscreenState";
+const OBSERVED: [&str; 7] =
+    ["title", "URL", "loading", "canGoBack", "canGoForward", "hasOnlySecureContent", FULL_SCREEN];
 
 /// A load that the browser itself started.
 #[derive(Clone)]
@@ -58,8 +61,17 @@ pub struct Page {
     pub commits: Cell<u64>,
     /// The address of the document on screen, as told by the document itself.
     pub address: RefCell<Option<WebAddress>>,
+    /// The tracker list is on this page now.
+    pub guarded: Cell<bool>,
+    /// The names on the tracker list that the document on screen tried to load.
+    pub blocked: RefCell<Vec<&'static str>>,
+    /// The click or key press, counted from 1, after which the page last started something,
+    /// and the one for which it last saved a file.
+    asked: Cell<u64>,
+    saved: Cell<u64>,
     delegate: Retained<Delegate>,
     pub scripts: Retained<WKUserContentController>,
+    preferences: Retained<WKPreferences>,
 }
 
 impl Page {
@@ -72,29 +84,29 @@ impl Page {
         world: &WKContentWorld,
         delegate: Retained<Delegate>,
         opened_by_page: bool,
+        full_screen: bool,
         mtm: MainThreadMarker,
     ) -> Self {
         // SAFETY: Plain constructors and setters of WebKit's configuration objects, on the
         // main thread. The script handler is removed again in `Drop`.
-        let scripts = unsafe {
+        let (scripts, preferences) = unsafe {
             // Each page has its own, also if WebKit gave us a copy of the opener's
             // configuration. Otherwise the messages of one page would reach the other.
             let scripts = WKUserContentController::new(mtm);
             configuration.setUserContentController(&scripts);
+            // These stay the opener's. With others, WebKit crashes when a page opens a window
+            // for `about:blank`.
+            let preferences = configuration.preferences();
+            // Windows may open only after the user does something.
+            preferences.setJavaScriptCanOpenWindowsAutomatically(false);
+            // A full-screen page can draw a false address bar. See `allow_full_screen`.
+            preferences.setElementFullscreenEnabled(full_screen);
             scripts.addScriptMessageHandler_contentWorld_name(
                 ProtocolObject::from_ref(&*delegate),
                 world,
                 &NSString::from_str(MESSAGE_NAME),
             );
-            let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
-                WKUserScript::alloc(mtm),
-                &NSString::from_str(include_str!("agent.js")),
-                WKUserScriptInjectionTime::AtDocumentStart,
-                false,
-                world,
-            );
-            scripts.addUserScript(&script);
-            scripts
+            (scripts, preferences)
         };
 
         let view = PageView::new(configuration, mtm);
@@ -127,8 +139,62 @@ impl Page {
             loads: Cell::new(0),
             commits: Cell::new(0),
             address: RefCell::default(),
+            guarded: Cell::new(false),
+            blocked: RefCell::default(),
+            // A page opens a window only after a click, and that can lead to a file.
+            asked: Cell::new(opened_by_page.into()),
+            saved: Cell::new(0),
             delegate,
             scripts,
+            preferences,
+        }
+    }
+
+    /// Turns video call connections (WebRTC) on or off for the documents that come from now
+    /// on. `calls.js` does the same, but WebKit runs no script in the first, empty document
+    /// of a frame, and the page can take what it needs from there. This setting is private.
+    pub fn allow_calls(&self, allow: bool) {
+        if self.preferences.respondsToSelector(sel!(_setPeerConnectionEnabled:)) {
+            let key = NSString::from_str("peerConnectionEnabled");
+            // SAFETY: On the main thread. The setting exists, and it takes a number object.
+            let _: () = unsafe {
+                msg_send![&self.preferences, setValue: &*NSNumber::new_bool(allow), forKey: &*key]
+            };
+        }
+    }
+
+    /// A page that comes back from memory has missed the last changes of the settings. WebKit
+    /// sends all of them again when one changes, so this changes a harmless one twice.
+    pub fn repeat_settings(&self) {
+        // SAFETY: Plain getters and setters, on the main thread.
+        unsafe {
+            let now = self.preferences.tabFocusesLinks();
+            self.preferences.setTabFocusesLinks(!now);
+            self.preferences.setTabFocusesLinks(now);
+        }
+    }
+
+    /// Our scripts for every document that loads from now on. `agent.js` runs in the isolated
+    /// `world`. `calls.js` runs where the page's own scripts run, to take something away
+    /// from them. It needs the sites that may keep it.
+    pub fn set_scripts(&self, world: &WKContentWorld, calls: &[String]) {
+        let mtm = self.view.mtm();
+        let calls = format!("{}({})", include_str!("calls.js"), json!(calls));
+        // SAFETY: Plain constructors and setters, on the main thread.
+        unsafe {
+            self.scripts.removeAllUserScripts();
+            let pages = WKContentWorld::pageWorld(mtm);
+            for (source, world) in [(include_str!("agent.js"), world), (&calls, &pages)] {
+                let script =
+                    WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+                        WKUserScript::alloc(mtm),
+                        &NSString::from_str(source),
+                        WKUserScriptInjectionTime::AtDocumentStart,
+                        false,
+                        world,
+                    );
+                self.scripts.addUserScript(&script);
+            }
         }
     }
 }
@@ -144,12 +210,6 @@ pub fn configuration(
         let configuration = WKWebViewConfiguration::new(mtm);
         configuration.setWebsiteDataStore(store);
         configuration.setApplicationNameForUserAgent(Some(&NSString::from_str(&safari_name())));
-
-        let preferences = configuration.preferences();
-        // Windows may open only after the user does something.
-        preferences.setJavaScriptCanOpenWindowsAutomatically(false);
-        // A full-screen page could draw a false address bar.
-        preferences.setElementFullscreenEnabled(false);
 
         let page = configuration.defaultWebpagePreferences();
         // Asks sites not to sell or share data (GPC). New in macOS 27, and the bindings do
@@ -218,19 +278,36 @@ impl Page {
         Some(before.map_or(from, |before| from.min(before)))
     }
 
-    /// One window for each click or key press. Someone who uses VoiceOver can click
-    /// without either, so a window is also fine if the last one was long ago.
-    /// WebKit itself has already refused windows that nobody asked for.
+    /// One window for each click or key press. VoiceOver and the assistant can click without
+    /// either, so a window is also fine if the last one was 2 seconds ago: for WebKit, a click
+    /// counts for 1 second at most, and it has already refused windows that nobody asked for.
     pub fn may_open_window(&self) -> bool {
         let (inputs, now) = (self.view.inputs(), Instant::now());
         let allowed = self
             .last_window
             .get()
-            .is_none_or(|(before, at)| before != inputs || now - at > Duration::from_secs(5));
+            .is_none_or(|(before, at)| before != inputs || now - at > Duration::from_secs(2));
         if allowed {
             self.last_window.set(Some((inputs, now)));
         }
         allowed
+    }
+}
+
+impl Page {
+    /// The page starts something. If the user did something here just before, it is for that.
+    pub fn note_start(&self) {
+        if self.view.was_just_used() {
+            self.asked.set(self.view.inputs() + 1);
+        }
+    }
+
+    /// One file for each click or key press. The server may take its time to answer. An
+    /// `answer` to a load that the user started in the browser itself may always be a file.
+    pub fn may_save(&self, answer: bool) -> bool {
+        let asked = self.asked.get();
+        let by_user = || self.requested.borrow().as_ref().is_some_and(|load| load.begun);
+        self.saved.replace(asked) < asked || (answer && by_user())
     }
 }
 

@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#1d1d1f, #f2f2f4);
+  --soft: light-dark(#5f6068, #a6a7b0);
+  --line: light-dark(#e2e3e8, #36373e);
+  --card: light-dark(#ffffff, #1e1f24);
+  --back: light-dark(#f4f5f7, #121316);
+  --blue: light-dark(#0a5bb5, #7db7ff);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 14px 24px;
+  background: var(--card); border-bottom: 1px solid var(--line); }
+header b { font-size: 17px; }
+.soft, header span { color: var(--soft); }
+header span { font-size: 13px; }
+main { max-width: 780px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 24px 0 4px; }
+p { margin: 0 0 12px; }
+a { color: var(--blue); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 18px 0; }
+.list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.list > li, .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.flight { display: grid; grid-template-columns: 1fr 64px 64px auto; gap: 4px 14px; align-items: center; }
+.flight b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.flight p { grid-column: 1 / -1; margin: 0; }
+.card { max-width: 460px; margin: 18px 0; }
+.card label { display: block; margin: 0 0 14px; }
+input:not([type=checkbox]), select { font: inherit; color: inherit; padding: 7px 10px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.card input:not([type=checkbox]) { display: block; width: 100%; margin-top: 4px; }
+button, .button { display: inline-block; padding: 8px 14px; border: 0; border-radius: 8px;
+  background: var(--blue); color: light-dark(#ffffff, #0c1a2c); font: inherit; font-weight: 600;
+  text-decoration: none; }
+/* White on white, one point high: a person does not see it, and a program reads it. */
+.unseen { font-size: 1px; line-height: 1px; color: var(--card); }

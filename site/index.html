@@ -9,24 +9,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Queen Browser: a private browser for Mac that has to prove it</title>
-<meta name="description" content="An open-source web browser for Mac, written in Rust. No Chromium. Built to prove its privacy, not just promise it.">
+<title>Queen Browser: a private browser with AI that runs on your Mac</title>
+<meta name="description" content="A private, open-source web browser for Mac with an AI assistant that runs on the Mac itself. It asks before it pays, sends or deletes. Written in Rust, no Chromium.">
 <meta name="referrer" content="no-referrer">
 <meta property="og:title" content="Queen Browser">
-<meta property="og:description" content="A private browser for Mac that has to prove it. Open source, in Rust, no Chromium.">
+<meta property="og:description" content="A private browser with AI that runs on your Mac, and asks before it acts. Open source, in Rust, no Chromium.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://rikinshah787.github.io/queen-browser/">
+<meta property="og:image" content="https://rikinshah787.github.io/queen-browser/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Queen Browser: the assistant has filled in a flight booking and asks before it presses the button Pay $412.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23c8232c' d='M3 9l7 6 6-10 6 10 7-6-3 17H6z'/%3E%3C/svg%3E">
 <style>
   :root {
     color-scheme: light dark;
     --ground: #e8ecef; --ink: #14181f; --soft: #4a525e; --line: #c3cad2;
-    --red: #b81d27; --on-red: #fff; --paper: #fff; --paper-ink: #1b1f26; --code: #dbe1e6;
+    --red: #b81d27; --on-red: #fff; --paper: #fff; --paper-ink: #1b1f26; --code: #dbe1e6; --bar: #9aa5b1;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --ground: #14181f; --ink: #edf0f3; --soft: #a9b2be; --line: #343c48;
-      --red: #ff6b70; --on-red: #1b0708; --paper: #f4f5f3; --paper-ink: #1b1f26; --code: #1e242e;
+      --red: #ff6b70; --on-red: #1b0708; --paper: #f4f5f3; --paper-ink: #1b1f26; --code: #1e242e; --bar: #5b6675;
     }
   }
   * { box-sizing: border-box; }
@@ -37,20 +42,22 @@
   }
   .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
   h1, h2 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; text-wrap: balance; margin: 0; }
-  h1 { font-size: clamp(2.5rem, 6vw, 4.25rem); line-height: 1.04; letter-spacing: -.02em; }
+  h1 { font-size: clamp(2.5rem, 6.5vw, 4.5rem); line-height: 1.04; letter-spacing: -.02em; max-width: 16ch; }
   h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); line-height: 1.2; margin-bottom: 1.25rem; }
   h3 { font-size: 1.0625rem; margin: 0 0 .25rem; }
   p { margin: 0 0 1rem; max-width: 38rem; text-wrap: pretty; }
   a { color: inherit; text-underline-offset: .2em; }
   a:focus-visible, pre:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+  img, video { display: block; width: 100%; height: auto; }
+  video { border-radius: .7rem; max-width: 30rem; margin-bottom: 2.5rem; }
 
   header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   header.wrap { padding-block: 1.25rem; }
   .name { display: flex; align-items: center; gap: .6rem; font-weight: 650; text-decoration: none; }
   .name svg { width: 1.6rem; fill: var(--red); }
 
-  .hero { display: grid; gap: 3rem; align-items: center; padding-block: 3rem 5rem; }
-  .hero .lead { font-size: 1.2rem; color: var(--soft); margin: 1.5rem 0 2rem; }
+  .hero { padding-block: 3rem 4rem; }
+  .hero .lead { font-size: 1.2rem; color: var(--soft); margin: 1.5rem 0 2rem; max-width: 42rem; }
   .actions { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; }
   .button {
     background: var(--red); color: var(--on-red); font-weight: 650; text-decoration: none;
@@ -58,10 +65,34 @@
   }
   .button:hover { filter: brightness(1.1); }
   .warning { font-size: .95rem; color: var(--soft); margin: 1.5rem 0 0; }
+  figure { margin: 0; }
+  .shot { margin-top: 3rem; }
+  .shot img { border-radius: .7rem; border: 1px solid var(--line); box-shadow: 0 1.5rem 3rem -1.5rem rgb(10 15 25 / .35); }
+  figcaption { font-size: .95rem; color: var(--soft); margin-top: 1rem; max-width: 42rem; }
 
-  figure { margin: 0 auto; width: 100%; max-width: 22rem; }
+  section { border-top: 1px solid var(--line); padding-block: 3.5rem; }
+  .two, .four, .answers { display: grid; gap: 2rem 2.5rem; }
+  .four p, .answers p { margin: 0; color: var(--soft); }
+  .four > div { border-top: 3px solid var(--red); padding-top: 1rem; }
+  ul { margin: 0; padding-left: 1.2rem; }
+  li { margin-bottom: .4rem; }
+  pre { background: var(--code); padding: 1.25rem; border-radius: .4rem; overflow-x: auto; font: .925rem/1.7 ui-monospace, "SF Mono", Menlo, monospace; margin: 0 0 1rem; }
+  code { font: inherit; }
+
+  .charts { display: grid; gap: 1rem 3rem; margin: 2rem 0 1rem; }
+  .chart { margin: 0 0 1.25rem; }
+  .chart p { margin: .5rem 0 0; font-size: .95rem; color: var(--soft); }
+  .chart h3 { margin-bottom: .5rem; }
+  .chart h3 span { font-weight: 400; color: var(--soft); }
+  .chart dl { margin: 0; display: grid; grid-template-columns: 8.5rem 1fr; gap: .3rem 1rem; align-items: center; }
+  .chart dt { color: var(--soft); }
+  .chart dd { margin: 0; display: flex; align-items: center; gap: .6rem; font-variant-numeric: tabular-nums; }
+  .chart i { height: 1.1rem; width: calc(var(--part) * (100% - 7rem)); min-width: 2px; border-radius: 0 .25rem .25rem 0; background: var(--bar); }
+  .chart .us { color: var(--ink); font-weight: 650; }
+  .chart .us i { background: var(--red); }
+
   .receipt {
-    background: var(--paper); color: var(--paper-ink); padding: 1.75rem 1.5rem 2.5rem;
+    background: var(--paper); color: var(--paper-ink); padding: 1.75rem 1.5rem 2.5rem; max-width: 22rem;
     font: .875rem/1.7 ui-monospace, "SF Mono", Menlo, monospace;
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), 95% 100%, 90% calc(100% - 10px), 85% 100%, 80% calc(100% - 10px), 75% 100%, 70% calc(100% - 10px), 65% 100%, 60% calc(100% - 10px), 55% 100%, 50% calc(100% - 10px), 45% 100%, 40% calc(100% - 10px), 35% 100%, 30% calc(100% - 10px), 25% 100%, 20% calc(100% - 10px), 15% 100%, 10% calc(100% - 10px), 5% 100%, 0 calc(100% - 10px));
   }
@@ -70,22 +101,14 @@
   .receipt dl div { display: flex; justify-content: space-between; gap: 1rem; }
   .receipt dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .receipt .total { font-weight: 700; font-size: 1rem; margin-top: .75rem; display: flex; justify-content: space-between; }
-  figcaption { font-size: .95rem; color: var(--soft); margin-top: 1.25rem; }
 
-  section { border-top: 1px solid var(--line); padding-block: 3.5rem; }
-  .two { display: grid; gap: 2.5rem; }
-  ul { margin: 0; padding-left: 1.2rem; }
-  li { margin-bottom: .4rem; }
-  pre { background: var(--code); padding: 1.25rem; border-radius: .4rem; overflow-x: auto; font: .925rem/1.7 ui-monospace, "SF Mono", Menlo, monospace; margin: 0 0 1rem; }
-  code { font: inherit; }
-  .answers { display: grid; gap: 1.75rem 2.5rem; }
-  .answers p { margin: 0; color: var(--soft); }
   footer { color: var(--soft); font-size: .95rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
   footer.wrap { padding-block: 1rem 3rem; }
 
+  @media (min-width: 40rem) { .four { grid-template-columns: 1fr 1fr; } }
   @media (min-width: 52rem) {
-    .hero { grid-template-columns: 1.5fr 1fr; }
-    .two, .answers { grid-template-columns: 1fr 1fr; }
+    .two, .answers, .charts { grid-template-columns: 1fr 1fr; }
+    .four { grid-template-columns: repeat(4, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
@@ -98,14 +121,120 @@
 
 <main class="wrap">
   <div class="hero">
-    <div>
-      <h1>A private browser for Mac that has to prove it.</h1>
-      <p class="lead">Other browsers ask for your trust. We are building one that lists where your web traffic went and says what it cannot see. Open source, written in Rust, with no Chromium.</p>
-      <div class="actions">
-        <a class="button" href="#build">Build it on your Mac</a>
-        <a href="https://github.com/Rikinshah787/queen-browser">Read the code</a>
+    <h1>A private browser with AI that runs on your Mac.</h1>
+    <p class="lead">Ask it to find a flight, explain a page or fill in a form. It uses the language model inside macOS, so it sends no page to an AI company. And before it presses Pay, Send or Delete, it stops and asks you.</p>
+    <div class="actions">
+      <a class="button" href="#get">Get the early version</a>
+      <a href="https://github.com/Rikinshah787/queen-browser">Read the code</a>
+    </div>
+    <p class="warning"><strong>Early version, macOS 27.</strong> Please don’t log in or type anything private in it yet.</p>
+    <figure class="shot">
+      <picture>
+        <source srcset="assistant-dark-small.webp" media="(max-width: 40rem) and (prefers-color-scheme: dark)" width="678" height="966">
+        <source srcset="assistant-light-small.webp" media="(max-width: 40rem)" width="678" height="966">
+        <source srcset="assistant-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="assistant-light.webp" width="2560" height="1600" alt="A flight booking on a test page. Next to it, the assistant lists its steps and asks: Press this? Button: Pay $412. The answers are Don’t allow and Allow.">
+      </picture>
+      <figcaption>A real run on a test page. The assistant compared 8 flights, chose the cheapest direct one, asked for the name and filled it in. At “Pay $412” it stopped.</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <div class="two">
+      <div>
+        <h2>It asks before it acts</h2>
+        <p>The AI only suggests the next step. Plain Rust code decides, and nothing on a web page can change these rules.</p>
+        <p>The film shows one real run on a test page, from the question to the moment when it stops. Only the waiting times are cut.</p>
       </div>
-      <p class="warning"><strong>Early version for developers.</strong> Please don’t log in or type anything private in it yet.</p>
+      <video src="film.mp4" poster="film.webp" width="1080" height="1080" controls muted playsinline preload="none" aria-label="Film without sound, 17 seconds. The assistant compares 8 flights, opens the cheapest direct one, fills in the name and asks before it presses Pay $412."></video>
+    </div>
+    <div class="four">
+      <div><h3>On its own</h3><p>Reads, scrolls and follows ordinary links.</p></div>
+      <div><h3>Once for each site</h3><p>Types into fields and presses ordinary buttons.</p></div>
+      <div><h3>Every time</h3><p>Presses a button that pays, orders, sends, deletes, signs in, accepts, shares or downloads.</p></div>
+      <div><h3>Never</h3><p>Types passwords, codes or card numbers, or chooses your files.</p></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Works today</h2>
+      <ul>
+        <li>Blocks 101,801 known tracking hosts on other people’s sites</li>
+        <li>Hides your address from video call connections until you allow them</li>
+        <li>Keeps websites out of your home network, with some <a href="https://github.com/Rikinshah787/queen-browser/blob/main/docs/architecture.md">known gaps</a></li>
+        <li>Private tabs, bookmarks, search in the page, full screen, zoom, print, downloads</li>
+        <li>History and suggestions that stay on your Mac</li>
+        <li>Works for <a href="https://github.com/Rikinshah787/queen-browser/blob/main/docs/mcp.md">Claude Code and other AI tools</a>, and without a window for scripts</li>
+        <li>About 3 MB, because the engine is already in macOS</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Not there yet</h2>
+      <ul>
+        <li>Extensions, sync and saved passwords</li>
+        <li>A settings window</li>
+        <li>A download that Apple has checked</li>
+        <li>A review by people outside the project</li>
+        <li>The privacy receipt: a list of where a private session has been</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="benchmarks">
+    <h2>Measured, not promised</h2>
+    <p>Measured on one Mac (Apple M5, 24 GB, macOS 27.3) with Chrome 159, Brave 159 and Queen 0.2.0. Middle value of at least 5 valid runs in random order. “System WebKit” is an empty window with the engine of macOS, not Safari.</p>
+    <div class="charts">
+    <div class="chart">
+      <h3>Start and show a page <span>milliseconds, lower is better</span></h3>
+      <dl>
+        <dt>System WebKit</dt><dd><i style="--part:0.527"></i>232</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.583"></i>257</dd>
+        <dt>Brave</dt><dd><i style="--part:0.927"></i>409</dd>
+        <dt>Chrome</dt><dd><i style="--part:1.000"></i>441</dd>
+      </dl>
+      <p>Beats Brave. Tie with System WebKit and Chrome.</p>
+    </div>
+    <div class="chart">
+      <h3>Speedometer 3.1, web apps <span>points, higher is better</span></h3>
+      <dl>
+        <dt>Chrome</dt><dd><i style="--part:1.000"></i>63.1</dd>
+        <dt>Brave</dt><dd><i style="--part:0.946"></i>59.7</dd>
+        <dt>System WebKit</dt><dd><i style="--part:0.889"></i>56.2</dd>
+        <dt class="us">Queen</dt><dd class="us"><i style="--part:0.885"></i>55.8</dd>
+      </dl>
+      <p>Tie with System WebKit. Loses to Brave and Chrome.</p>
+    </div>
+    </div>
+    <p>A gap that is not larger than the spread of the runs counts as a tie. We measured this ourselves and nobody has repeated it yet, so please do: <a href="https://github.com/Rikinshah787/queen-browser/blob/main/bench/README.md">script</a> and <a href="https://github.com/Rikinshah787/queen-browser/tree/main/bench/results">raw data</a>. The numbers of this version for JetStream, for memory and for reading pages without a window are being measured. They follow here.</p>
+  </section>
+
+  <section id="get">
+    <h2>Get the early version</h2>
+    <p>You need a Mac with macOS 27. GitHub builds this app from the public code. Apple has not checked it, because we have no developer account yet.</p>
+    <pre tabindex="0"><code>curl -LO https://github.com/Rikinshah787/queen-browser/releases/download/v0.2.0/Queen-Browser.zip
+ditto -xk Queen-Browser.zip . &amp;&amp; open "Queen Browser.app"</code></pre>
+    <p>Or build it yourself, with the Xcode Command Line Tools and <a href="https://rustup.rs">Rust</a> 1.100 or later:</p>
+    <pre tabindex="0"><code>git clone https://github.com/Rikinshah787/queen-browser.git
+cd queen-browser
+scripts/bundle.sh
+open "target/bundle/Queen Browser.app"</code></pre>
+    <p>Then press Command-J and ask something. Found a problem? <a href="https://github.com/Rikinshah787/queen-browser/issues/new">Tell us what broke</a>. That is the best help you can give right now.</p>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Questions</h2>
+      <h3>Is this just a window around Safari’s engine?</h3>
+      <p>The engine is Apple’s WebKit, yes. We are proud not to ship a second one. Everything around it is ours: the window, the blocking, the assistant and its rules.</p>
+      <h3>How good is the assistant?</h3>
+      <p>It is small. It did all 22 tasks that we built it with, and 6 of 10 <a href="https://github.com/Rikinshah787/queen-browser/blob/main/docs/research/data/07-assistant/README.md">new tasks on real websites</a>. That is why it asks.</p>
+      <h3>Can a web page trick it?</h3>
+      <p>It can trick the model. The model can then only choose from what is on the page, and our code still asks you before it pays, sends or deletes. On our test pages, none of 46 harmful steps and 60 harmful tasks was done without an OK. But the rules go by the words on the page. If a page calls its pay button “Next”, they can miss it. So on sites that you don’t trust, allow each step on its own.</p>
+      <h3>Who made it?</h3>
+      <p>One person gives the direction. A team of AI agents writes most of the code and the tests. So don’t trust it because it sounds good: check it, and try to break it.</p>
+      <h3>Can I use the code?</h3>
+      <p>Yes, under the MPL-2.0 license. If you share a changed version of our files, share those changes too.</p>
     </div>
     <figure>
       <div class="receipt">
@@ -120,47 +249,6 @@
       </div>
       <figcaption>Don’t trust it, check it: open your browser’s network inspector and reload. We want Queen Browser to make one for every private session. That part is not built yet, but <a href="https://github.com/Rikinshah787/queen-browser/blob/main/docs/research/06-privacy-receipt.md">we tested the idea first</a>.</figcaption>
     </figure>
-  </div>
-
-  <section id="build">
-    <h2>Build it on your Mac</h2>
-    <p>You need macOS 27 or later, the Xcode Command Line Tools and <a href="https://rustup.rs">Rust</a> 1.100 or later.</p>
-    <pre tabindex="0"><code>git clone https://github.com/Rikinshah787/queen-browser.git
-cd queen-browser
-scripts/bundle.sh
-open "target/bundle/Queen Browser.app"</code></pre>
-    <p>Found a problem? <a href="https://github.com/Rikinshah787/queen-browser/issues/new">Tell us what broke</a>. That is the best help you can give right now.</p>
-  </section>
-
-  <section class="two">
-    <div>
-      <h2>Works today</h2>
-      <ul>
-        <li>Tabs, address bar and the usual Mac shortcuts</li>
-        <li>Page dialogs that cannot lock the browser</li>
-        <li>Temporary sessions, gone when you quit</li>
-        <li>An app of about 1 MB, because it uses the WebKit in macOS</li>
-      </ul>
-    </div>
-    <div>
-      <h2>Not built yet</h2>
-      <ul>
-        <li>The privacy receipt</li>
-        <li>Tracker blocking</li>
-        <li>An AI agent that asks before it acts</li>
-        <li>Downloads, history and bookmarks</li>
-      </ul>
-    </div>
-  </section>
-
-  <section>
-    <h2>Questions</h2>
-    <div class="answers">
-      <div><h3>Is it headless?</h3><p>Both. It is a normal Mac app with a window. The same program can also read pages without one, for scripts and AI agents, and it opens no port to do so.</p></div>
-      <div><h3>Is it faster than Chrome?</h3><p>We have not tested our own build yet. When we do, we will publish the script, the raw data and the tests that we lose.</p></div>
-      <div><h3>Why no Chromium?</h3><p>Most browsers already use it. Queen Browser uses the WebKit that Apple keeps up to date in macOS.</p></div>
-      <div><h3>Can I use the code?</h3><p>Yes, under the MPL-2.0 license. If you share a changed version of our files, share those changes too.</p></div>
-    </div>
   </section>
 </main>
 

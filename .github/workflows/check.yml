@@ -1,0 +1,29 @@
+# Runs ./check, the same command that developers use, on a Mac of GitHub.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt && rustup default 1.100.0
+      - run: cargo install cargo-deny --locked
+      - run: ./check --quick
+        env:
+          # WebKit gives a page no full screen on these virtual Macs. On a real one these tests run.
+          QUEEN_SKIP_TESTS: sign_and_escape ends_for_the_user crash_ends_full_screen

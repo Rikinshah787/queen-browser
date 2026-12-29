@@ -1,0 +1,991 @@
+{
+ "test": "speedometer",
+ "label": "",
+ "mode": "visible windows",
+ "options": {
+  "runs": 5,
+  "seed": 553801068,
+  "restSeconds": 45,
+  "maxBackgroundCores": 1,
+  "appArgs": "--temporary-session --window-size=1440,900"
+ },
+ "suiteCommit": "1386415be8fef2f6b6bbdbe1828872471c5d802a",
+ "hardware": {
+  "model": "Mac17,3",
+  "cpu": "Apple M5",
+  "cores": 10,
+  "ramGiB": 24,
+  "darwin": "27.3.0",
+  "macos": "27.3",
+  "build": "26C62"
+ },
+ "browsers": {
+  "chrome": "159.0.8154.113",
+  "brave": "159.1.101.68",
+  "webkit": "system WebKit, as in Safari 27.3 (22626.1.17.11.6)",
+  "queen": "0.2.0"
+ },
+ "runs": [
+  {
+   "browser": "chrome",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T14:17:29.945Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.68
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    754,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 63.88286815057497,
+   "ci": 3.6712797679647218,
+   "values": [
+    49.95976445665696,
+    64.10577590969332,
+    66.00427556782996,
+    68.42225472636257,
+    66.20161551486918,
+    67.03643703007113,
+    65.37365731668311,
+    63.42125859102969,
+    64.4115807849544,
+    63.892061607599494
+   ],
+   "ms": 16662.431915999994,
+   "backgroundCores": 0.84,
+   "after": {
+    "at": "2026-12-29T14:17:46.857Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "brave",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T14:18:34.990Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.77
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    704,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 59.83551424677214,
+   "ci": 2.5028134775160304,
+   "values": [
+    50.092757062296,
+    61.94433511961916,
+    59.43049664121285,
+    60.439828600097385,
+    60.98581432234294,
+    61.533801152759196,
+    61.43772434820963,
+    61.42193287105736,
+    60.56873626825222,
+    60.49971608187462
+   ],
+   "ms": 16446.991500000004,
+   "backgroundCores": 0.74,
+   "after": {
+    "at": "2026-12-29T14:18:51.690Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "webkit",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T14:19:39.830Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.86
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "score": 56.454152177046716,
+   "ci": 2.6171051569212103,
+   "values": [
+    46.559380650987926,
+    60.27208054690922,
+    56.23833641479268,
+    57.02663331824575,
+    58.245868527332505,
+    56.62512724238562,
+    56.84521505005261,
+    57.98443840704183,
+    57.673679394124676,
+    57.07076221859439
+   ],
+   "ms": 16422.951833,
+   "backgroundCores": 0.64,
+   "after": {
+    "at": "2026-12-29T14:19:56.487Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "queen",
+   "round": 0,
+   "before": {
+    "at": "2026-12-29T14:20:44.619Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.58
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    756,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15",
+   "score": 55.636427881370004,
+   "ci": 2.4814990203514515,
+   "values": [
+    46.71912180339287,
+    59.36072795609813,
+    55.284647855411315,
+    57.52894688952972,
+    55.58537260283376,
+    55.168864709600186,
+    55.77961001838212,
+    58.78740470943968,
+    56.64503624634634,
+    55.50454602266591
+   ],
+   "ms": 16301.073749999981,
+   "backgroundCores": 0.69,
+   "after": {
+    "at": "2026-12-29T14:21:01.154Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "webkit",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T14:21:49.272Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.7
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "score": 55.74128352638233,
+   "ci": 2.477523907909234,
+   "values": [
+    47.08074961067761,
+    60.92622753083735,
+    57.02070676855953,
+    56.52612433670036,
+    55.96115582147541,
+    55.81534184573806,
+    54.873146449718305,
+    57.43916982700063,
+    55.68581099581462,
+    56.08440207730146
+   ],
+   "ms": 16265.362625000009,
+   "backgroundCores": 0.54,
+   "after": {
+    "at": "2026-12-29T14:22:05.768Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "chrome",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T14:22:53.906Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.66
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    754,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 63.204611996123745,
+   "ci": 2.6726314902797883,
+   "values": [
+    52.66418436861017,
+    63.5315303282171,
+    65.05093103734644,
+    64.1870408628611,
+    64.6081097908277,
+    63.761787896815214,
+    64.3702687636009,
+    64.85614452143555,
+    64.88133469959837,
+    64.1347876919248
+   ],
+   "ms": 16680.690000000002,
+   "backgroundCores": 0.89,
+   "after": {
+    "at": "2026-12-29T14:23:10.840Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "brave",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T14:23:58.973Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 1
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    704,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 59.63302612696974,
+   "ci": 2.4128514820008196,
+   "values": [
+    50.192816569718936,
+    60.678470890815106,
+    61.322965581595774,
+    60.779318483154526,
+    60.54426184777633,
+    60.85928830392812,
+    60.07678066222665,
+    60.126123529737,
+    59.8382841198892,
+    61.91195128085579
+   ],
+   "ms": 16449.118125000037,
+   "backgroundCores": 0.9,
+   "after": {
+    "at": "2026-12-29T14:24:15.677Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "queen",
+   "round": 1,
+   "before": {
+    "at": "2026-12-29T14:25:03.812Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.83
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    756,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15",
+   "score": 56.00017886582269,
+   "ci": 2.276322890246931,
+   "values": [
+    47.36188540011227,
+    58.907792737636285,
+    56.3958466983337,
+    56.21316145732148,
+    57.6919883904232,
+    57.78057433189802,
+    55.79538781488071,
+    56.929370183496566,
+    56.95730718925314,
+    55.9684744548715
+   ],
+   "ms": 16308.315833,
+   "backgroundCores": 0.56,
+   "after": {
+    "at": "2026-12-29T14:25:20.351Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "webkit",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T14:26:08.489Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.83
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "score": 56.67316509594063,
+   "ci": 2.1857618512754535,
+   "values": [
+    48.5873392168048,
+    60.45079013628743,
+    56.27057659007692,
+    57.282655774746374,
+    57.77867727412446,
+    57.860119395914204,
+    56.622597947991906,
+    57.1965639186751,
+    57.48137583686726,
+    57.200954867917844
+   ],
+   "ms": 16267.638416999951,
+   "backgroundCores": 0.53,
+   "after": {
+    "at": "2026-12-29T14:26:24.993Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "brave",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T14:27:13.132Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.77
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    704,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 59.7213185128128,
+   "ci": 2.396944341820766,
+   "values": [
+    50.29482698262366,
+    60.84831584401397,
+    61.078739573122945,
+    61.385218550308046,
+    60.43351384630256,
+    60.9706691020418,
+    60.098018882610006,
+    60.455231409651645,
+    61.57354399336723,
+    60.07510694408611
+   ],
+   "ms": 16461.919292000006,
+   "backgroundCores": 0.63,
+   "after": {
+    "at": "2026-12-29T14:27:29.848Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "chrome",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T14:28:17.980Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.78
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    754,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 63.13868726766053,
+   "ci": 2.6829901021198626,
+   "values": [
+    52.58673977673734,
+    63.36912498763856,
+    65.27637843080278,
+    64.4587009166186,
+    64.21066500242407,
+    63.9180290767206,
+    64.70848412499443,
+    64.12261390214789,
+    64.95113321901316,
+    63.785003239508036
+   ],
+   "ms": 16668.494209000026,
+   "backgroundCores": 0.84,
+   "after": {
+    "at": "2026-12-29T14:28:34.878Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "queen",
+   "round": 2,
+   "before": {
+    "at": "2026-12-29T14:29:23.011Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.62
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    756,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15",
+   "score": 55.79405125326853,
+   "ci": 2.2393852137038293,
+   "values": [
+    47.61712992168097,
+    59.9840383870674,
+    56.54047291316325,
+    57.22120011373629,
+    55.70842799858089,
+    56.01039513837943,
+    56.51822705353882,
+    55.91578237580878,
+    55.86472358015106,
+    56.5601150505784
+   ],
+   "ms": 16323.712666000007,
+   "backgroundCores": 0.64,
+   "after": {
+    "at": "2026-12-29T14:29:39.564Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "queen",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T14:30:27.700Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.63
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    756,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15",
+   "score": 56.31312389510473,
+   "ci": 2.6251792449402576,
+   "values": [
+    47.1434407480722,
+    61.89293468177547,
+    56.73231623321385,
+    58.292674725833585,
+    57.216104167688606,
+    56.198324378807065,
+    56.15289664510038,
+    56.461416912395684,
+    57.20226882141133,
+    55.83886163674915
+   ],
+   "ms": 16291.961791999987,
+   "backgroundCores": 0.56,
+   "after": {
+    "at": "2026-12-29T14:30:44.222Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "chrome",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T14:31:32.341Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.61
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    754,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 62.708704378263306,
+   "ci": 2.7916987104311626,
+   "values": [
+    51.78995184004658,
+    63.385252242811184,
+    63.340823376874944,
+    64.870639819448,
+    62.97092472820176,
+    64.6490736070842,
+    64.51478259564098,
+    63.83655395205312,
+    63.065337062946575,
+    64.6637045575256
+   ],
+   "ms": 16649.97879199998,
+   "backgroundCores": 0.68,
+   "after": {
+    "at": "2026-12-29T14:31:49.225Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "brave",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T14:32:37.352Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.95
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    704,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 59.71099071421547,
+   "ci": 2.4323398877962568,
+   "values": [
+    50.22613024604596,
+    60.12476807608878,
+    61.845086089862384,
+    61.59298403118487,
+    61.31251407592231,
+    60.620717008161066,
+    60.23046760857439,
+    60.24890636145283,
+    61.072417564147,
+    59.83591608071505
+   ],
+   "ms": 16449.17987500003,
+   "backgroundCores": 0.71,
+   "after": {
+    "at": "2026-12-29T14:32:54.056Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "webkit",
+   "round": 3,
+   "before": {
+    "at": "2026-12-29T14:33:42.184Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.75
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "score": 56.1576761391745,
+   "ci": 2.167439099013607,
+   "values": [
+    47.89232906726939,
+    59.18402852494494,
+    57.753234049757666,
+    56.73279645470046,
+    56.591393260153964,
+    57.1237133540999,
+    56.24001954722448,
+    56.89752596325384,
+    56.23730072763401,
+    56.92442044270635
+   ],
+   "ms": 16253.852874999982,
+   "backgroundCores": 0.65,
+   "after": {
+    "at": "2026-12-29T14:33:58.667Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "chrome",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T14:34:46.802Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.67
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    754,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 63.053068625681384,
+   "ci": 2.723853549050806,
+   "values": [
+    52.408795016930135,
+    63.484362651293296,
+    65.38352971071753,
+    63.967029304793755,
+    63.794893507894606,
+    64.92285976823521,
+    64.18206382360246,
+    65.1684727676822,
+    63.21035827558577,
+    64.0083214300788
+   ],
+   "ms": 16701.09320900007,
+   "backgroundCores": 0.75,
+   "after": {
+    "at": "2026-12-29T14:35:03.759Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "webkit",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T14:35:51.893Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.7
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    813,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+   "score": 56.05773736942465,
+   "ci": 2.411108853503513,
+   "values": [
+    47.19628194528162,
+    59.64892382174894,
+    55.17389917049824,
+    57.13975178294326,
+    58.00471599761514,
+    56.97076910574519,
+    56.865271025483295,
+    57.893086834207296,
+    55.58679025350018,
+    56.0978837572233
+   ],
+   "ms": 16199.498000000138,
+   "backgroundCores": 0.73,
+   "after": {
+    "at": "2026-12-29T14:36:08.321Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "brave",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T14:36:56.454Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.76
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    704,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+   "score": 59.690721809241005,
+   "ci": 2.1167583511418973,
+   "values": [
+    51.43820054802426,
+    60.03914261539481,
+    61.38126134351888,
+    60.68503274131214,
+    60.5390323124828,
+    61.33250657862269,
+    60.04083828603585,
+    59.5639627169107,
+    61.079811625513,
+    60.807429324594914
+   ],
+   "ms": 16443.22462500003,
+   "backgroundCores": 0.72,
+   "after": {
+    "at": "2026-12-29T14:37:13.152Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  },
+  {
+   "browser": "queen",
+   "round": 4,
+   "before": {
+    "at": "2026-12-29T14:38:14.385Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false,
+    "backgroundCores": 0.88
+   },
+   "hidden": false,
+   "view": [
+    1440,
+    756,
+    2
+   ],
+   "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15",
+   "score": 55.84906948837321,
+   "ci": 2.1882500983463253,
+   "values": [
+    48.001781126650734,
+    59.910073139241646,
+    56.300007804329184,
+    55.99628154730442,
+    57.166769132011616,
+    56.16954872229253,
+    55.855669299776594,
+    56.09680977141214,
+    57.75759483233771,
+    55.236159508375586
+   ],
+   "ms": 16340.884416999994,
+   "backgroundCores": 0.57,
+   "after": {
+    "at": "2026-12-29T14:38:30.957Z",
+    "power": "mains",
+    "batteryPct": 80,
+    "charging": false,
+    "lowPowerMode": false,
+    "thermalWarning": false
+   },
+   "notValid": []
+  }
+ ],
+ "status": "FINAL: every browser has enough valid runs. Only valid runs are summarised.",
+ "summary": {
+  "chrome": {
+   "score": {
+    "n": 5,
+    "median": 63.139,
+    "min": 62.709,
+    "max": 63.883,
+    "spreadPct": 1.9
+   },
+   "valid": 5,
+   "failed": 0
+  },
+  "brave": {
+   "score": {
+    "n": 5,
+    "median": 59.711,
+    "min": 59.633,
+    "max": 59.836,
+    "spreadPct": 0.3
+   },
+   "valid": 5,
+   "failed": 0
+  },
+  "webkit": {
+   "score": {
+    "n": 5,
+    "median": 56.158,
+    "min": 55.741,
+    "max": 56.673,
+    "spreadPct": 1.7
+   },
+   "valid": 5,
+   "failed": 0
+  },
+  "queen": {
+   "score": {
+    "n": 5,
+    "median": 55.849,
+    "min": 55.636,
+    "max": 56.313,
+    "spreadPct": 1.2
+   },
+   "valid": 5,
+   "failed": 0
+  }
+ },
+ "comparisons": {
+  "chrome against brave, score": "win",
+  "chrome against webkit, score": "win",
+  "chrome against queen, score": "win",
+  "brave against chrome, score": "loss",
+  "brave against webkit, score": "win",
+  "brave against queen, score": "win",
+  "webkit against chrome, score": "loss",
+  "webkit against brave, score": "loss",
+  "webkit against queen, score": "tie (gap is not larger than the spread)",
+  "queen against chrome, score": "loss",
+  "queen against brave, score": "loss",
+  "queen against webkit, score": "tie (gap is not larger than the spread)"
+ }
+}

@@ -29,6 +29,16 @@ impl SessionName {
     }
 }
 
+/// Sites, as host names, for which the user turned a protection off. A name also
+/// covers its subdomains. A port in a name does not count. IPv6 addresses do not work here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Exceptions {
+    /// These sites may load trackers.
+    pub trackers: Vec<String>,
+    /// These sites may open video call connections (WebRTC).
+    pub calls: Vec<String>,
+}
+
 /// What a page is doing now.
 #[derive(Clone, Debug)]
 pub struct PageState {
@@ -48,6 +58,9 @@ pub struct PageState {
     pub can_go_forward: bool,
     /// The main document, once it has started.
     pub main_frame: Option<FrameId>,
+    /// Hosts of trackers that the document tried to load and that were blocked. The
+    /// engine does not see all of them, so there can be more.
+    pub blocked: Vec<String>,
 }
 
 /// A position in the page's visible area, in CSS pixels from the top left.
@@ -102,6 +115,9 @@ pub enum InputEvent {
     /// Insert text where the cursor is.
     Text(String),
     Key(Key),
+    /// The next script presses something for the user. The page sees nothing of this, but like
+    /// a click it allows one new window.
+    Script,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

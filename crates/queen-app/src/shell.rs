@@ -8,28 +8,36 @@
 //! Commands and events go through one queue. AppKit and WebKit may call back
 //! while we are still working; the queue makes sure that we finish first.
 
+mod events;
+mod memory;
+mod view;
+
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
-use std::path::PathBuf;
-use std::rc::Rc;
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
 
 use queen_engine::{
-    BlockReason, DialogAnswer, DialogId, Engine, EngineError, Event, FileChooserId, LoadError,
-    LoadErrorKind, PageId, PageState, Permission, Reach, SessionId, Untrusted, WebAddress,
+    DialogAnswer, DialogId, Engine, EngineError, Event, Exceptions, FileChooserId, PageId,
+    SessionId, SessionKind, WebAddress,
 };
 
 use crate::address;
+use crate::library::Library;
 use crate::settings::Settings;
-use crate::tabs::{Dialog, Tab, Tabs};
+use crate::tabs::{Find, Tab, Tabs};
 
-const MAX_TITLE: usize = 80;
-const MAX_DIALOG_TEXT: usize = 1000;
-const MAX_HOST: usize = 45;
+pub use view::{Enter, Message, Site, Suggestions, TabView, ViewModel, short_host};
+
+const ZOOM_STEPS: [f64; 13] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
 /// Something the user wants.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     NewTab,
+    NewPrivateTab,
+    /// Opens the tab again that the user closed last.
+    ReopenTab,
     CloseTab(PageId),
     CloseActiveTab,
     SelectTab(PageId),
@@ -42,48 +50,43 @@ pub enum Command {
     Reload,
     Stop,
     FocusAddress,
+    /// The user has changed the text in the address bar.
+    TypeAddress(String),
+    NextSuggestion,
+    PreviousSuggestion,
     SubmitAddress(String),
     /// Escape in the address bar.
     CancelAddress,
+    /// The cursor is no longer in the address bar.
+    LeaveAddress,
+    Find,
+    FindText(String),
+    FindNext,
+    FindPrevious,
+    CloseFind,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    Print,
+    /// Puts the page on screen into the bookmarks, or takes it out.
+    ToggleBookmark,
+    /// Opens or closes the panel with the protections of the site on screen.
+    ToggleShield,
+    CloseShield,
+    /// For the site on screen.
+    AllowTrackers(bool),
+    /// For the site on screen.
+    AllowCalls(bool),
+    AskToClearHistory,
+    ClearHistory,
+    ShowFile(PathBuf),
+    DismissMessage,
+    ToggleAssistant,
     AnswerDialog(DialogId, DialogAnswer),
     /// Answers "cancel", now and to every later question of the same site.
     StopDialogs(DialogId),
     ChooseFiles(FileChooserId, Vec<PathBuf>),
     Quit,
-}
-
-/// Everything the window shows.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ViewModel {
-    pub tabs: Vec<TabView>,
-    pub can_go_back: bool,
-    pub can_go_forward: bool,
-    pub loading: bool,
-    /// The site of the page that is on screen now, never of one that is loading.
-    pub site: Option<Site>,
-    /// A page is on screen, but does not tell which one it is.
-    pub unconfirmed: bool,
-    pub address: String,
-    /// True if `address` is only what the user asked for. Another page, or none, is
-    /// on screen.
-    pub address_pending: bool,
-    /// Changes when the address must replace what the user is typing.
-    pub address_version: u64,
-    pub message: Option<String>,
-    pub dialog: Option<Dialog>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct TabView {
-    pub page: PageId,
-    pub title: String,
-    pub active: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Site {
-    pub host: String,
-    pub encrypted: bool,
 }
 
 /// What the shell needs from a window.
@@ -93,7 +96,11 @@ pub trait Window {
     /// The page still exists during this call.
     fn page_closing(&self, page: PageId);
     fn focus_address(&self);
+    fn focus_find(&self);
     fn focus_page(&self, page: PageId);
+    fn show_file(&self, file: &Path);
+    /// Leads to `Command::ClearHistory` if the user agrees.
+    fn ask_to_clear_history(&self);
     /// Must lead to one `Command::ChooseFiles`, also when the user cancels.
     fn choose_files(&self, chooser: FileChooserId, site: &str, multiple: bool, directories: bool);
     /// The page that asked is gone.
@@ -103,12 +110,40 @@ pub trait Window {
 }
 
 enum Work {
+    Start(Vec<WebAddress>, Option<String>),
     Command(Command),
     Event(Event),
+    /// The answer to a search for `text`.
+    Found {
+        page: PageId,
+        text: String,
+        found: Result<bool, EngineError>,
+    },
 }
 
+#[derive(Default)]
 struct State {
     tabs: Tabs,
+    settings: Settings,
+    /// The protections that are off now. What the user changes in a private tab is only
+    /// here and not in the settings.
+    exceptions: Exceptions,
+    library: Library,
+    /// The folder for what we keep. Without it, we keep nothing.
+    folder: Option<PathBuf>,
+    /// What the file of open tabs says.
+    saved_tabs: String,
+    /// The session of all private tabs, while there are any.
+    private: Option<SessionId>,
+    /// Tabs that the user closed, with their places. Never private ones.
+    closed: Vec<(usize, WebAddress)>,
+    suggestions: Option<Suggestions>,
+    last_find: String,
+    /// Which site sends the files that are being saved.
+    downloads: HashMap<PathBuf, String>,
+    blocked_total: usize,
+    shield: bool,
+    assistant: bool,
     address_version: u64,
     shown: ViewModel,
     /// The page and the question for which the file sheet is open.
@@ -119,10 +154,11 @@ pub struct Shell {
     engine: Rc<dyn Engine>,
     window: Rc<dyn Window>,
     session: SessionId,
-    settings: Settings,
     state: RefCell<State>,
     queue: RefCell<VecDeque<Work>>,
     working: Cell<bool>,
+    /// For answers that come later.
+    me: Weak<Self>,
 }
 
 impl Shell {
@@ -132,22 +168,19 @@ impl Shell {
         session: SessionId,
         settings: Settings,
     ) -> Rc<Self> {
-        let state = State {
-            tabs: Tabs::default(),
-            address_version: 0,
-            shown: ViewModel::default(),
-            choosing: None,
-        };
-        let shell = Rc::new(Self {
+        let exceptions = settings.exceptions.clone();
+        engine.set_exceptions(exceptions.clone());
+        let state = State { settings, exceptions, ..State::default() };
+        let shell = Rc::new_cyclic(|me| Self {
             engine,
             window,
             session,
-            settings,
             state: RefCell::new(state),
             queue: RefCell::default(),
             working: Cell::new(false),
+            me: me.clone(),
         });
-        let weak = Rc::downgrade(&shell);
+        let weak = shell.me.clone();
         shell.engine.set_event_handler(Box::new(move |event| {
             if let Some(shell) = weak.upgrade() {
                 shell.work(Work::Event(event));
@@ -156,22 +189,10 @@ impl Shell {
         shell
     }
 
-    /// Opens the first tabs: one for each address, or an empty one.
+    /// Opens the first tabs: one for each address, or those of the last time if the user
+    /// wants that, or an empty one.
     pub fn start(&self, addresses: &[WebAddress], message: Option<String>) {
-        if addresses.is_empty() {
-            self.run(Command::NewTab);
-        }
-        let mut first = None;
-        for address in addresses {
-            let Some(page) = self.open_tab() else { continue };
-            first.get_or_insert(page);
-            self.navigate(page, address.clone());
-        }
-        if let Some(page) = first {
-            self.run(Command::SelectTab(page));
-        }
-        self.set_message(None, message);
-        self.show();
+        self.work(Work::Start(addresses.to_vec(), message));
     }
 
     pub fn run(&self, command: Command) {
@@ -187,12 +208,15 @@ impl Shell {
             // The borrow ends here, because the work can add more work.
             let next = self.queue.borrow_mut().pop_front();
             match next {
+                Some(Work::Start(addresses, message)) => self.open_first(addresses, message),
                 Some(Work::Command(command)) => self.do_command(command),
                 Some(Work::Event(event)) => self.do_event(event),
+                Some(Work::Found { page, text, found }) => self.show_found(page, &text, found),
                 None => break,
             }
         }
         self.show();
+        self.save_tabs();
         self.working.set(false);
         // Showing can lead to new work, for example when the keyboard focus moves.
         let more = self.queue.borrow_mut().pop_front();
@@ -201,18 +225,47 @@ impl Shell {
         }
     }
 
+    fn open_first(&self, addresses: Vec<WebAddress>, message: Option<String>) {
+        let restored = if addresses.is_empty() { self.open_saved_tabs() } else { None };
+        let mut first = restored;
+        for address in addresses {
+            let Some(page) = self.open_tab(usize::MAX, false) else { continue };
+            first.get_or_insert(page);
+            self.navigate(page, address);
+        }
+        if let Some(page) = first.or_else(|| self.open_tab(usize::MAX, false)) {
+            self.select(|tabs| tabs.select(page));
+        }
+        if let Some(message) = message {
+            self.tell(None, Message::new(message));
+        }
+    }
+
     fn do_command(&self, command: Command) {
         let active = self.state.borrow().tabs.active().map(|tab| tab.page);
         match command {
-            Command::NewTab => {
-                if let Some(page) = self.open_tab() {
+            Command::NewTab | Command::NewPrivateTab => {
+                let private = command == Command::NewPrivateTab;
+                if let Some(page) = self.open_tab(usize::MAX, private) {
                     self.select(|tabs| tabs.select(page));
-                    self.window.focus_address();
                 }
             }
-            Command::CloseTab(page) => self.close_tab(page),
+            Command::ReopenTab => {
+                let closed = self.state.borrow_mut().closed.pop();
+                if let Some((index, address)) = closed
+                    && let Some(page) = self.open_tab(index, false)
+                {
+                    self.navigate(page, address);
+                    self.select(|tabs| tabs.select(page));
+                }
+            }
+            Command::CloseTab(page) => {
+                self.remember_closed(page);
+                self.close_tab(page);
+            }
             Command::CloseActiveTab => {
                 if let Some(page) = active {
+                    self.remember_closed(page);
                     self.close_tab(page);
                 }
             }
@@ -231,6 +284,26 @@ impl Shell {
                 true
             }),
             Command::FocusAddress => self.window.focus_address(),
+            Command::TypeAddress(text) => self.suggest(text),
+            Command::NextSuggestion | Command::PreviousSuggestion => {
+                if let Some(suggestions) = &mut self.state.borrow_mut().suggestions {
+                    suggestions.step(command == Command::NextSuggestion);
+                }
+            }
+            Command::LeaveAddress => self.state.borrow_mut().suggestions = None,
+            Command::AskToClearHistory => self.window.ask_to_clear_history(),
+            Command::ClearHistory => self.clear_history(),
+            Command::ShowFile(file) => self.window.show_file(&file),
+            Command::DismissMessage => {
+                if let Some(tab) = self.state.borrow_mut().tabs.active_mut() {
+                    tab.message = None;
+                }
+            }
+            Command::ToggleAssistant => {
+                let mut state = self.state.borrow_mut();
+                state.assistant = !state.assistant;
+            }
+            Command::CloseShield => self.state.borrow_mut().shield = false,
             Command::Quit => self.window.close(),
             Command::AnswerDialog(dialog, answer) => self.answer_dialog(dialog, answer),
             Command::StopDialogs(dialog) => self.stop_dialogs(dialog),
@@ -246,13 +319,34 @@ impl Shell {
             | Command::SubmitAddress(_)
             | Command::CancelAddress => {
                 if let Some(page) = active {
-                    self.do_page_command(page, command);
+                    self.go(page, command);
+                }
+            }
+            Command::Find
+            | Command::FindText(_)
+            | Command::FindNext
+            | Command::FindPrevious
+            | Command::CloseFind
+            | Command::ZoomIn
+            | Command::ZoomOut
+            | Command::ZoomReset
+            | Command::Print
+            | Command::ToggleBookmark
+            | Command::ToggleShield
+            | Command::AllowTrackers(_)
+            | Command::AllowCalls(_) => {
+                // Without a page on screen there is nothing to use these on.
+                let page =
+                    active.filter(|page| self.with_tab(*page, |tab| tab.blank) == Some(false));
+                if let Some(page) = page {
+                    self.use_page(page, command);
                 }
             }
         }
     }
 
-    fn do_page_command(&self, page: PageId, command: Command) {
+    /// Commands that lead a tab to another page, or keep it where it is.
+    fn go(&self, page: PageId, command: Command) {
         let leaves = !matches!(command, Command::Stop | Command::CancelAddress);
         match command {
             Command::Back => self.report(page, self.engine.back(page)),
@@ -266,190 +360,144 @@ impl Shell {
                 // But not for a page's own request: ours would look like the user's.
                 let requested = self
                     .with_tab(page, |tab| tab.requested.clone().filter(|_| tab.requested_by_user));
-                let requested = requested.flatten();
-                match requested {
+                match requested.flatten() {
                     Some(address) => self.navigate(page, address),
                     None => self.report(page, self.engine.reload(page)),
                 }
             }
-            Command::SubmitAddress(text) => match address::resolve(&text, &self.settings.search) {
-                Ok(None) => {}
-                Ok(Some(address)) => {
-                    self.with_tab(page, forget_request);
-                    self.navigate(page, address);
-                    self.state.borrow_mut().address_version += 1;
-                    self.window.focus_page(page);
+            Command::SubmitAddress(text) => {
+                let address = address::resolve(&text, &self.state.borrow().settings.search);
+                match address {
+                    Ok(None) => {}
+                    Ok(Some(address)) => {
+                        self.with_tab(page, forget_request);
+                        self.navigate(page, address);
+                        self.leave_address(page);
+                    }
+                    Err(reason) => {
+                        self.tell(Some(page), Message::new(format!("Not opened: {reason}.")));
+                    }
                 }
-                Err(reason) => self.set_message(Some(page), Some(format!("Not opened: {reason}."))),
-            },
+            }
             Command::CancelAddress => {
+                // The first Escape only closes the list.
+                if let Some(suggestions) = &mut self.state.borrow_mut().suggestions
+                    && suggestions.close()
+                {
+                    return;
+                }
                 self.with_tab(page, forget_request);
-                self.state.borrow_mut().address_version += 1;
-                self.window.focus_page(page);
+                self.leave_address(page);
             }
             _ => {}
         }
         self.with_tab(page, |tab| tab.ask_again = leaves);
     }
 
-    fn do_event(&self, event: Event) {
-        let page = event.page();
-        match event {
-            Event::Committed { .. } => {
-                self.page_gone(page);
-                self.with_tab(page, |tab| {
-                    tab.message = None;
-                    tab.dialogs.clear();
-                    if std::mem::take(&mut tab.ask_again) {
-                        tab.asked.clear();
-                    }
-                    forget_request(tab);
-                });
+    /// The user has finished typing.
+    fn leave_address(&self, page: PageId) {
+        let mut state = self.state.borrow_mut();
+        state.address_version += 1;
+        state.suggestions = None;
+        state.shield = false;
+        drop(state);
+        self.window.focus_page(page);
+    }
+
+    /// Commands for the page on screen.
+    fn use_page(&self, page: PageId, command: Command) {
+        match command {
+            Command::Find => self.open_find(page),
+            Command::FindText(text) => {
+                self.with_tab(page, |tab| tab.find = Some(Find { text, missing: false }));
+                self.find(page, true);
             }
-            Event::LoadedInPlace { .. } => {
-                self.with_tab(page, forget_request);
-            }
-            Event::LoadFailed { requested: true, error, .. }
-                if error.kind == LoadErrorKind::Cancelled =>
-            {
-                self.stopped_by_page(page);
-            }
-            Event::LoadFailed { requested: true, error, .. }
-                if error.kind == LoadErrorKind::Refused =>
-            {
-                self.refused(page);
-            }
-            Event::LoadFailed { error, .. }
-                if !matches!(error.kind, LoadErrorKind::Cancelled | LoadErrorKind::Refused) =>
-            {
-                let host = self.with_tab(page, |tab| tab.requested.as_ref()?.host()).flatten();
-                self.set_message(Some(page), Some(explain(host.as_deref(), &error)));
-            }
-            Event::NavigationBlocked { reason: BlockReason::LocalNetwork, .. }
-                if self.with_tab(page, |tab| local_request(tab).is_some()) == Some(true) =>
-            {
-                // How the user's load ends decides what this was.
-                self.with_tab(page, |tab| tab.local_refused = true);
-            }
-            Event::NavigationBlocked { main_frame: true, reason, .. } => {
-                let reason = match reason {
-                    BlockReason::Address(reason) => reason.to_string(),
-                    BlockReason::LocalNetwork => {
-                        "a public site may not open addresses on this Mac or in your network".into()
-                    }
-                    BlockReason::Policy(reason) => reason,
-                };
-                self.set_message(Some(page), Some(format!("Not opened: {reason}.")));
-            }
-            Event::WindowOpened { opened, address, .. } => {
-                self.adopt_window(page, opened, &address);
-            }
-            Event::CloseRequested { .. } => self.close_from_page(page),
-            Event::DownloadBlocked { address, expected: true, .. } => {
-                // Not the file name: that is a text by the page, and could say anything.
-                let site = site_name(&address);
-                let message = format!(
-                    "{site} sent a file. Nothing was saved, because downloads are not supported yet."
-                );
-                self.set_message(Some(page), Some(message));
-            }
-            Event::PermissionDenied { origin, permission, .. } => {
-                let what = match permission {
-                    Permission::Camera => "camera",
-                    Permission::Microphone => "microphone",
-                    Permission::CameraAndMicrophone => "camera and microphone",
-                };
-                let site = site_name(&origin);
-                self.set_message(
-                    Some(page),
-                    Some(format!("{site} was not allowed to use the {what}.")),
-                );
-            }
-            Event::PageCrashed { .. } => {
-                self.page_gone(page);
-                self.with_tab(page, |tab| tab.dialogs.clear());
-                let message = "This page stopped working. Reload it to try again.";
-                self.set_message(Some(page), Some(message.into()));
-            }
-            Event::DialogOpened { dialog: id, kind, message, origin, .. } => {
-                let (site, text) = (site_name(&origin), message.display_text(MAX_DIALOG_TEXT));
-                let origin = origin.into_raw();
-                let dialog = Dialog { id, kind, origin, site, text, may_stop: false };
-                if self.with_tab(page, |tab| tab.ask(dialog)) != Some(true) {
-                    let _ = self.engine.answer_dialog(id, DialogAnswer::Cancel);
+            Command::FindNext | Command::FindPrevious => {
+                if self.with_tab(page, |tab| tab.find.is_none()) == Some(true) {
+                    self.open_find(page);
                 }
+                self.find(page, command == Command::FindNext);
             }
-            Event::FileChooserOpened { chooser, multiple, directories, origin, .. } => {
-                let free = {
-                    let mut state = self.state.borrow_mut();
-                    let free = state.choosing.is_none() && state.tabs.is_active(page);
-                    if free {
-                        state.choosing = Some((page, chooser));
-                    }
-                    free
-                };
-                if free {
-                    self.window.choose_files(chooser, &site_name(&origin), multiple, directories);
-                } else {
-                    let _ = self.engine.answer_file_chooser(chooser, &[]);
-                }
+            Command::CloseFind => {
+                self.with_tab(page, |tab| tab.find = None);
+                self.window.focus_page(page);
             }
-            Event::LoadFailed { .. }
-            | Event::NavigationBlocked { .. }
-            | Event::DownloadBlocked { .. }
-            | Event::LoadStarted { .. }
-            | Event::LoadFinished { .. }
-            | Event::Redirected { .. }
-            | Event::StateChanged { .. }
-            | Event::FrameAdded { .. }
-            | Event::FrameRemoved { .. } => {}
+            Command::ZoomIn => self.zoom(page, |now| ZOOM_STEPS.into_iter().find(|z| *z > now)),
+            Command::ZoomOut => {
+                self.zoom(page, |now| ZOOM_STEPS.into_iter().rev().find(|z| *z < now));
+            }
+            Command::ZoomReset => self.zoom(page, |_| Some(1.0)),
+            Command::Print => self.report(page, self.engine.print(page)),
+            Command::ToggleBookmark => self.toggle_bookmark(page),
+            Command::ToggleShield => {
+                let mut state = self.state.borrow_mut();
+                state.shield = !state.shield;
+            }
+            Command::AllowTrackers(allow) => {
+                self.set_exception(page, allow, "Trackers", |exceptions| &mut exceptions.trackers);
+            }
+            Command::AllowCalls(allow) => {
+                self.set_exception(page, allow, "Video calls", |exceptions| &mut exceptions.calls);
+            }
+            _ => {}
         }
     }
 
-    /// The page on screen stopped a load that the user started, or started another
-    /// one instead. That can be by chance, so we try once more. If it happens again,
-    /// a new page takes over the tab.
-    fn stopped_by_page(&self, page: PageId) {
-        let wanted = self.with_tab(page, |tab| {
-            let wanted = tab.requested.clone().filter(|_| tab.requested_by_user);
-            let again = std::mem::replace(&mut tab.stopped_before, true);
-            if wanted.is_none() {
-                forget_request(tab);
-            }
-            Some((wanted?, again))
-        });
-        let Some((address, again)) = wanted.flatten() else { return };
-        if again {
-            self.load_in_new_page(page, address);
-        } else {
-            self.navigate(page, address);
+    fn zoom(&self, page: PageId, next: impl FnOnce(f64) -> Option<f64>) {
+        let zoom = self.with_tab(page, |tab| next(tab.zoom)).flatten();
+        let Some(zoom) = zoom else { return };
+        let result = self.engine.set_zoom(page, zoom);
+        if result.is_ok() {
+            self.with_tab(page, |tab| tab.zoom = zoom);
         }
+        self.report(page, result);
     }
 
-    /// The engine cannot tell a redirect of the user's load from an attempt of the page
-    /// on screen, so it refuses both if they lead to a local address. If the user chose a
-    /// local address, we load it again where no page can interfere, but only once. We
-    /// use what the user typed and never the refused address, which the page may have
-    /// chosen.
-    fn refused(&self, page: PageId) {
-        let wanted = self.with_tab(page, |tab| {
-            let wanted = local_request(tab).filter(|_| tab.local_refused);
-            if wanted.is_none() {
-                forget_request(tab);
-                let reason = "Not opened: this address leads to something that is not a page.";
-                tab.message.get_or_insert_with(|| reason.into());
-            }
-            wanted
+    fn open_find(&self, page: PageId) {
+        let text = self.state.borrow().last_find.clone();
+        self.with_tab(page, |tab| {
+            tab.find.get_or_insert(Find { text, missing: false });
         });
-        if let Some(address) = wanted.flatten() {
-            self.load_in_new_page(page, address);
+        // Only a bar that is on screen can have the cursor.
+        self.show();
+        self.window.focus_find();
+    }
+
+    /// Looks for the text of the find bar. The answer comes later.
+    fn find(&self, page: PageId, forward: bool) {
+        let tab = self.with_tab(page, |tab| Some((tab.find.clone()?.text, tab.private)));
+        let Some((text, private)) = tab.flatten().filter(|(text, _)| !text.is_empty()) else {
+            return;
+        };
+        if !private {
+            self.state.borrow_mut().last_find = text.clone();
         }
+        let (me, asked) = (self.me.clone(), text.clone());
+        let reply = Box::new(move |found| {
+            if let Some(shell) = me.upgrade() {
+                shell.work(Work::Found { page, text: asked, found });
+            }
+        });
+        self.engine.find_text(page, &text, forward, reply);
+    }
+
+    fn show_found(&self, page: PageId, text: &str, found: Result<bool, EngineError>) {
+        let missing = found == Ok(false);
+        self.with_tab(page, |tab| {
+            // The user may have typed something else by now.
+            if let Some(find) = tab.find.as_mut().filter(|find| find.text == text) {
+                find.missing = missing;
+            }
+        });
+        self.report(page, found.map(drop));
     }
 
     /// A new page takes over the tab. The old one cannot touch it, but its history is
     /// lost.
     fn load_in_new_page(&self, page: PageId, address: WebAddress) {
-        let new = match self.engine.open_page(self.session) {
+        let tab = self.with_tab(page, |tab| (tab.private, tab.zoom));
+        let Some((private, zoom)) = tab else { return };
+        let new = match self.session(private).and_then(|session| self.engine.open_page(session)) {
             Ok(new) => new,
             Err(error) => return self.report(page, Err(error)),
         };
@@ -457,9 +505,11 @@ impl Shell {
         self.state.borrow_mut().tabs.replace(page, new);
         self.page_gone(page);
         self.window.page_closing(page);
-        // It was in our list, so the engine knows it.
-        let _ = self.engine.close_page(page);
+        self.close_page(page);
         self.with_tab(new, |tab| tab.fresh = true);
+        if zoom != 1.0 {
+            self.report(new, self.engine.set_zoom(new, zoom));
+        }
         self.navigate(new, address);
         if self.state.borrow().tabs.is_active(new) {
             self.show();
@@ -467,50 +517,31 @@ impl Shell {
         }
     }
 
-    fn open_tab(&self) -> Option<PageId> {
-        let page = match self.engine.open_page(self.session) {
+    /// All private tabs share one session. It exists only while there are such tabs.
+    fn session(&self, private: bool) -> Result<SessionId, EngineError> {
+        if !private {
+            return Ok(self.session);
+        }
+        let open = self.state.borrow().private;
+        if let Some(session) = open {
+            return Ok(session);
+        }
+        let session = self.engine.open_session(SessionKind::Temporary)?;
+        self.state.borrow_mut().private = Some(session);
+        Ok(session)
+    }
+
+    fn open_tab(&self, index: usize, private: bool) -> Option<PageId> {
+        let page = match self.session(private).and_then(|session| self.engine.open_page(session)) {
             Ok(page) => page,
             Err(error) => {
-                self.set_message(None, Some(format!("No new tab: {error}.")));
+                self.tell(None, Message::new(format!("No new tab: {error}.")));
                 return None;
             }
         };
-        self.state.borrow_mut().tabs.add_last(page);
+        self.state.borrow_mut().tabs.insert(index, page, private);
         self.window.page_opened(page);
         Some(page)
-    }
-
-    /// A page opened a window. It gets a tab next to the page's own.
-    fn adopt_window(&self, opener: PageId, page: PageId, address: &Untrusted<String>) {
-        let was_active = {
-            let mut state = self.state.borrow_mut();
-            if state.tabs.get_mut(opener).is_none() {
-                drop(state);
-                // Its tab is gone, so nobody would see the new page.
-                let _ = self.engine.close_page(page);
-                return;
-            }
-            state.tabs.add_after(opener, page);
-            state.tabs.is_active(opener)
-        };
-        self.with_tab(page, |tab| tab.requested = WebAddress::parse(address.raw()).ok());
-        self.window.page_opened(page);
-        // A tab in the background must not take over the window.
-        if was_active {
-            self.select(|tabs| tabs.select(page));
-        }
-    }
-
-    /// A page closes its own window. The browser itself stays open.
-    fn close_from_page(&self, page: PageId) {
-        let only_tab = {
-            let state = self.state.borrow();
-            state.tabs.is_active(page) && state.tabs.iter().count() == 1
-        };
-        if only_tab && self.open_tab().is_none() {
-            return;
-        }
-        self.close_tab(page);
     }
 
     fn close_tab(&self, page: PageId) {
@@ -520,26 +551,64 @@ impl Shell {
         }
         self.page_gone(page);
         self.window.page_closing(page);
-        // It was in our list, so the engine knows it.
-        let _ = self.engine.close_page(page);
+        self.close_page(page);
         if self.state.borrow().tabs.is_empty() {
+            // The program can end before we come back.
+            self.save_tabs();
             self.window.close();
         } else if was_active {
             self.select(|_| true);
         }
     }
 
+    /// Closes a page that is no longer in a tab. The data of private tabs goes with the
+    /// last of them.
+    fn close_page(&self, page: PageId) {
+        // It was in our list, so the engine knows it.
+        let _ = self.engine.close_page(page);
+        let (session, exceptions) = {
+            let mut state = self.state.borrow_mut();
+            if state.tabs.iter().any(|tab| tab.private) {
+                return;
+            }
+            let Some(session) = state.private.take() else { return };
+            state.exceptions = state.settings.exceptions.clone();
+            (session, state.exceptions.clone())
+        };
+        self.engine.set_exceptions(exceptions);
+        if let Err(error) = self.engine.close_session(session) {
+            // A window that one of its pages has just opened can still be there. We close it
+            // when we hear of it, and come back here.
+            self.state.borrow_mut().private = Some(session);
+            if error != EngineError::SessionInUse {
+                let text = format!("The data of the private tabs is still in memory: {error}.");
+                self.tell(None, Message::new(text));
+            }
+        }
+    }
+
     fn select(&self, choose: impl FnOnce(&mut Tabs) -> bool) {
         let mut state = self.state.borrow_mut();
-        if choose(&mut state.tabs) {
-            state.address_version += 1;
-            let page = state.tabs.active().map(|tab| tab.page);
-            drop(state);
-            // Show the page first: a hidden page cannot have the keyboard focus.
-            self.show();
-            if let Some(page) = page {
-                self.window.focus_page(page);
-            }
+        if !choose(&mut state.tabs) {
+            return;
+        }
+        state.address_version += 1;
+        state.suggestions = None;
+        state.shield = false;
+        let Some(tab) = state.tabs.active_mut() else { return };
+        let page = tab.page;
+        let wake = tab.requested.clone().filter(|_| std::mem::take(&mut tab.asleep));
+        let start = tab.blank && tab.requested.is_none();
+        drop(state);
+        if let Some(address) = wake {
+            self.navigate(page, address);
+        }
+        // Show the page first: a hidden page cannot have the keyboard focus.
+        self.show();
+        if start {
+            self.window.focus_address();
+        } else {
+            self.window.focus_page(page);
         }
     }
 
@@ -598,19 +667,19 @@ impl Shell {
         if let Err(error) = result
             && error != EngineError::NoHistory
         {
-            self.set_message(Some(page), Some(format!("That did not work: {error}.")));
+            self.tell(Some(page), Message::new(format!("That did not work: {error}.")));
         }
     }
 
     /// Without a page, the message goes to the active tab.
-    fn set_message(&self, page: Option<PageId>, message: Option<String>) {
+    fn tell(&self, page: Option<PageId>, message: Message) {
         let mut state = self.state.borrow_mut();
         let tab = match page {
             Some(page) => state.tabs.get_mut(page),
             None => state.tabs.active_mut(),
         };
         if let Some(tab) = tab {
-            tab.message = message;
+            tab.message = Some(message);
         }
     }
 
@@ -627,42 +696,6 @@ impl Shell {
         self.state.borrow_mut().shown = view.clone();
         self.window.show(&view);
     }
-
-    fn view(&self) -> ViewModel {
-        let state = self.state.borrow();
-        let tabs = state.tabs.iter().map(|tab| TabView {
-            page: tab.page,
-            title: title(self.engine.page_state(tab.page).ok().as_ref()),
-            active: state.tabs.is_active(tab.page),
-        });
-        let mut view = ViewModel {
-            tabs: tabs.collect(),
-            address_version: state.address_version,
-            ..ViewModel::default()
-        };
-        let Some(tab) = state.tabs.active() else { return view };
-        if let Ok(page) = self.engine.page_state(tab.page) {
-            view.can_go_back = page.can_go_back;
-            view.can_go_forward = page.can_go_forward;
-            view.loading = page.loading;
-            view.site = page.address.as_ref().and_then(|address| {
-                Some(Site { host: address.host()?, encrypted: page.encrypted })
-            });
-            view.unconfirmed = page.unconfirmed;
-            // An address that a page asked for is not shown before it is on screen.
-            let asked = tab.requested.as_ref().filter(|_| tab.requested_by_user);
-            view.address_pending = asked.is_some();
-            let address = asked.or(page.address.as_ref());
-            // The user must see that nobody stands behind a window that a page fills.
-            view.address = address
-                .filter(|address| !address.is_blank() || tab.opener.is_some())
-                .map(WebAddress::display)
-                .unwrap_or_default();
-        }
-        view.message = tab.message.clone();
-        view.dialog = tab.dialogs.first().cloned();
-        view
-    }
 }
 
 /// From now on, only the page on screen counts.
@@ -671,57 +704,6 @@ fn forget_request(tab: &mut Tab) {
     tab.stopped_before = false;
     tab.fresh = false;
     tab.local_refused = false;
-}
-
-/// The local address that the user is opening, if a new page could still help.
-fn local_request(tab: &Tab) -> Option<WebAddress> {
-    let user = tab.requested_by_user && !tab.fresh;
-    tab.requested.clone().filter(|address| user && address.reach() != Reach::Public)
-}
-
-fn title(state: Option<&PageState>) -> String {
-    let Some(state) = state else { return String::new() };
-    let title = state.title.display_line(MAX_TITLE);
-    if !title.is_empty() {
-        return title;
-    }
-    match state.address.as_ref().and_then(WebAddress::host) {
-        Some(host) => short_host(host),
-        None if state.loading => "Loading…".into(),
-        None => "New tab".into(),
-    }
-}
-
-/// The host of a frame's origin, for "this site says" texts.
-fn site_name(origin: &Untrusted<String>) -> String {
-    let host = WebAddress::parse(origin.raw()).ok().and_then(|address| address.host());
-    host.map_or_else(|| "This page".into(), short_host)
-}
-
-/// The start of a very long host is left out. The end says who owns the site.
-fn short_host(host: String) -> String {
-    let length = host.chars().count();
-    if length <= MAX_HOST {
-        return host;
-    }
-    let end: String = host.chars().skip(length - MAX_HOST).collect();
-    format!("…{end}")
-}
-
-fn explain(host: Option<&str>, error: &LoadError) -> String {
-    let host = &host.map_or_else(|| "the page".into(), |host| short_host(host.into()));
-    match error.kind {
-        LoadErrorKind::HostNotFound => format!("There is no site called {host}."),
-        LoadErrorKind::CannotConnect => format!("No connection to {host}."),
-        LoadErrorKind::Offline => "This Mac is not connected to the internet.".into(),
-        LoadErrorKind::TimedOut => format!("{host} took too long to answer."),
-        LoadErrorKind::Insecure => {
-            format!("{host} was not opened, because its connection is not secure.")
-        }
-        LoadErrorKind::Cancelled | LoadErrorKind::Refused | LoadErrorKind::Other => {
-            format!("{host} did not open: {}", error.message)
-        }
-    }
 }
 
 // The engine and window are replaced by simple stand-ins in these tests.

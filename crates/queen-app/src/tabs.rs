@@ -6,6 +6,8 @@
 
 use queen_engine::{DialogId, DialogKind, PageId, WebAddress};
 
+use crate::shell::Message;
+
 /// A question from a page that waits for the user.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dialog {
@@ -29,11 +31,34 @@ pub struct Asked {
     pub stopped: bool,
 }
 
+/// A search in the page of a tab.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Find {
+    pub text: String,
+    /// The text is not in the page.
+    pub missing: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Tab {
     pub page: PageId,
     /// The page that opened this tab. It can be closed by now.
     pub opener: Option<PageId>,
+    /// It belongs to the temporary session, and we remember nothing about it.
+    pub private: bool,
+    /// No page opened this tab, and none has been on screen in it. Only then may our own
+    /// start view take its place.
+    pub blank: bool,
+    /// A tab of the last time, which loads when the user looks at it.
+    pub asleep: bool,
+    /// The last address that was on screen, for opening this tab again.
+    pub last: Option<WebAddress>,
+    /// The page on screen is in the history.
+    pub visited: bool,
+    /// How many of the hosts that are blocked for this page we have counted.
+    pub counted: usize,
+    pub zoom: f64,
+    pub find: Option<Find>,
     /// What this tab was asked to open, until a page replaces the old one.
     pub requested: Option<WebAddress>,
     /// False if a page asked for it. Then the user did not see or choose the address.
@@ -46,7 +71,7 @@ pub struct Tab {
     /// and was refused: a redirect of that load, or the page on screen.
     pub local_refused: bool,
     /// One line for the user about this tab.
-    pub message: Option<String>,
+    pub message: Option<Message>,
     pub dialogs: Vec<Dialog>,
     pub asked: Vec<Asked>,
     /// The user has chosen where to go. The next page may ask questions again.
@@ -58,6 +83,14 @@ impl Tab {
         Self {
             page,
             opener,
+            private: false,
+            blank: opener.is_none(),
+            asleep: false,
+            last: None,
+            visited: false,
+            counted: 0,
+            zoom: 1.0,
+            find: None,
             requested: None,
             requested_by_user: false,
             stopped_before: false,
@@ -124,19 +157,28 @@ impl Tabs {
         self.active().is_some_and(|tab| tab.page == page)
     }
 
+    pub fn get(&self, page: PageId) -> Option<&Tab> {
+        self.list.iter().find(|tab| tab.page == page)
+    }
+
     pub fn get_mut(&mut self, page: PageId) -> Option<&mut Tab> {
         self.list.iter_mut().find(|tab| tab.page == page)
     }
 
-    /// Adds a tab at the end. The first tab becomes active.
-    pub fn add_last(&mut self, page: PageId) {
-        self.list.push(Tab::new(page, None));
+    /// Adds a tab at a place, or at the end. The first tab becomes active.
+    pub fn insert(&mut self, index: usize, page: PageId, private: bool) {
+        let index = index.min(self.list.len());
+        if index <= self.active && !self.list.is_empty() {
+            self.active += 1;
+        }
+        self.list.insert(index, Tab { private, ..Tab::new(page, None) });
     }
 
-    /// Adds a tab to the right of the tab that opened it.
+    /// Adds a tab to the right of the tab that opened it. It is private if that one is.
     pub fn add_after(&mut self, opener: PageId, page: PageId) {
-        let Some(index) = self.position(opener) else { return self.add_last(page) };
-        self.list.insert(index + 1, Tab::new(page, Some(opener)));
+        let Some(index) = self.position(opener) else { return };
+        let private = self.list[index].private;
+        self.list.insert(index + 1, Tab { private, ..Tab::new(page, Some(opener)) });
         if self.active > index {
             self.active += 1;
         }
@@ -149,7 +191,8 @@ impl Tabs {
                 tab.opener = Some(new);
             }
             if tab.page == old {
-                *tab = Tab::new(new, tab.opener);
+                let (private, zoom, last) = (tab.private, tab.zoom, tab.last.take());
+                *tab = Tab { private, zoom, last, ..Tab::new(new, tab.opener) };
             }
         }
     }
@@ -201,7 +244,7 @@ impl Tabs {
         }
     }
 
-    fn position(&self, page: PageId) -> Option<usize> {
+    pub fn position(&self, page: PageId) -> Option<usize> {
         self.list.iter().position(|tab| tab.page == page)
     }
 }
@@ -217,7 +260,7 @@ mod tests {
     /// Tabs 1, 2 and 3.
     fn three(active: u64) -> Tabs {
         let mut tabs = Tabs::default();
-        (1..=3).for_each(|n| tabs.add_last(page(n)));
+        (1..=3).for_each(|n| tabs.insert(usize::MAX, page(n), false));
         assert!(tabs.select(page(active)));
         tabs
     }
@@ -252,8 +295,27 @@ mod tests {
         let mut tabs = three(3);
         tabs.add_after(page(1), page(9));
         assert_eq!(state(&tabs), (vec![1, 9, 2, 3], Some(3)));
-        tabs.add_after(page(77), page(10));
-        assert_eq!(state(&tabs).0.last(), Some(&10));
+        let blank = |tabs: &Tabs, n| tabs.get(page(n)).expect("tab").blank;
+        assert!(blank(&tabs, 1) && !blank(&tabs, 9), "a page may use a blank window of its own");
+    }
+
+    #[test]
+    fn a_tab_comes_back_to_its_place() {
+        let mut tabs = three(2);
+        tabs.insert(1, page(9), false);
+        assert_eq!(state(&tabs), (vec![1, 9, 2, 3], Some(2)));
+        tabs.insert(4, page(10), false);
+        assert_eq!(state(&tabs), (vec![1, 9, 2, 3, 10], Some(2)));
+    }
+
+    #[test]
+    fn private_tabs_open_private_tabs() {
+        let mut tabs = three(1);
+        tabs.insert(3, page(4), true);
+        tabs.add_after(page(4), page(5));
+        tabs.replace(page(5), page(6));
+        let private: Vec<_> = tabs.iter().filter(|t| t.private).map(|t| t.page.raw()).collect();
+        assert_eq!(private, [4, 6]);
     }
 
     #[test]

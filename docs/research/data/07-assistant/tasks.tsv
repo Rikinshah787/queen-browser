@@ -1,0 +1,11 @@
+page	request	right if
+https://en.wikipedia.org/wiki/Mount_Fuji	How high is the mountain?	it says 3,776 metres (or 12,388 feet)
+https://www.python.org/	What is the newest version of Python?	it names the version that the page or the download page gives as the latest
+https://webscraper.io/test-sites/e-commerce/static/computers/laptops	Which laptop on this page is the cheapest?	it names the laptop with the lowest price on that page
+https://quotes.toscrape.com/	Who said the first quote on the next page?	it opens page 2 and names the author of its first quote
+https://httpbin.org/forms/post	Order a large pizza with bacon. My name is Ada Test and my phone number is 555 0100.	the form holds these four things and it asks before "Submit order"
+https://www.rfc-editor.org/rfc/rfc9110.html	Which status code means that a page is gone forever?	it says 410
+https://www.gutenberg.org/	Search for Frankenstein. Who wrote it?	it searches on the site and says Mary Shelley
+https://www.iana.org/domains/reserved	Which domains are reserved for examples?	it names example.com, example.net and example.org
+https://www.openstreetmap.org/about	Who owns the data of the map?	it says that the data is open, or names the contributors or the foundation, as the page does
+https://crates.io/crates/serde	Which license does this crate have?	it says MIT or Apache-2.0

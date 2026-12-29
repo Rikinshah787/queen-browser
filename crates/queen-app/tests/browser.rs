@@ -10,12 +10,14 @@ mod support;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use objc2_app_kit::NSEventModifierFlags;
-use objc2_foundation::NSString;
-use queen_app::shell::Command;
+use objc2::MainThreadOnly;
+use objc2_app_kit::{NSEventModifierFlags, NSScreen, NSView, NSWindowButton};
+use objc2_foundation::{NSIntersectionRect, NSPoint, NSRect, NSSize, NSString};
+use queen_app::shell::{Command, Message, Site, ViewModel, Window};
+use queen_app::tabs::Find;
 use queen_app::window::ToolbarButton;
 use queen_testkit::{Request, Response, Server, pump_for, wait_for, wait_until};
-use support::{Browser, run};
+use support::{Browser, Folder, run};
 
 fn main() -> ExitCode {
     run(&[
@@ -35,6 +37,23 @@ fn main() -> ExitCode {
         ("typing_is_not_interrupted", typing_is_not_interrupted),
         ("link_to_new_window_opens_a_tab", link_to_new_window_opens_a_tab),
         ("dialogs_do_not_lock_the_browser", dialogs_do_not_lock_the_browser),
+        ("questions_are_answered_with_the_keyboard", questions_are_answered_with_the_keyboard),
+        ("tabs_take_the_place_of_the_title_bar", tabs_take_the_place_of_the_title_bar),
+        ("full_screen_gives_the_tabs_all_the_space", full_screen_gives_the_tabs_all_the_space),
+        ("mouse_reaches_every_control", mouse_reaches_every_control),
+        ("new_tab_shows_the_start_view", new_tab_shows_the_start_view),
+        ("suggestions_while_typing", suggestions_while_typing),
+        ("bookmarks_in_a_new_tab", bookmarks_in_a_new_tab),
+        ("frames_of_other_sites_cannot_ask", frames_of_other_sites_cannot_ask),
+        ("window_opens_on_a_screen", window_opens_on_a_screen),
+        ("control_tab_switches_tabs", control_tab_switches_tabs),
+        ("address_shows_site_and_rest", address_shows_site_and_rest),
+        ("find_bar", find_bar),
+        ("messages_have_a_button", messages_have_a_button),
+        ("shield_panel", shield_panel),
+        ("private_tabs_keep_their_promise", private_tabs_keep_their_promise),
+        ("place_for_the_assistant", place_for_the_assistant),
+        ("every_button_has_a_name", every_button_has_a_name),
     ])
 }
 
@@ -63,9 +82,29 @@ fn site(request: &Request) -> Response {
              scrollTo(0, -5000); try { resizeTo(9000, 9000); moveTo(0, 0) } catch {}</script>",
         ),
         "/link" => Response::html("<title>link</title><a target=_blank href=/b>open</a>"),
+        "/now" => Response::html("<script>alert('Now')</script><title>now</title>"),
+        "/asks" => Response::html(
+            "<title>asks</title><script>
+             setTimeout(() => fetch('/answer?' + prompt('Password?')), 500)</script>",
+        ),
+        around if around.starts_with("/around?") => Response::html(format!(
+            "<title>around</title><iframe src='{}'></iframe>",
+            &around["/around?".len()..]
+        )),
+        // Counts the visits, once in its storage and once in a cookie.
+        "/count" => Response::html(
+            "<title></title><script>const cookie = document.cookie.match(/n=(\\d+)/);
+               const visits = [Number(localStorage.n || 0) + 1, Number(cookie ? cookie[1] : 0) + 1];
+               localStorage.n = visits[0]; document.cookie = 'n=' + visits[1] + '; max-age=9999';
+               document.title = visits.join(' ')</script>",
+        ),
         "/alert" => Response::html(
             "<title>alert</title><button onclick=\"for (;;) if (confirm('Your bank says hi'))
              { document.title = 'yes'; break }\">x</button>",
+        ),
+        "/name" => Response::html(
+            "<title>name</title><button onclick=\"setTimeout(() => {
+             document.title = prompt('Your name?') }, 200)\">x</button>",
         ),
         _ => Response::not_found(),
     }
@@ -189,7 +228,7 @@ fn page_cannot_take_shortcuts() {
 fn page_stays_out_of_the_toolbar() {
     let server = Server::start(site);
     let b = Browser::start(&[server.url("/huge")]);
-    b.wait_titles(&["fullscreen false"]);
+    b.wait_titles(&["fullscreen true"]);
     pump_for(Duration::from_millis(200));
     let (content, toolbar) = b.window.areas();
     assert!(toolbar.size.height > 30.0 && content.size.height > 500.0, "{toolbar:?} {content:?}");
@@ -291,7 +330,7 @@ fn typing_is_not_interrupted() {
     b.wait_titles(&["B"]);
     assert_eq!(b.window.address_text(), "half typed");
     // Escape brings back the address of the page.
-    b.window.native().sendEvent(&b.key(53, "\u{1b}", NSEventModifierFlags::empty()));
+    b.plain_key(53, "\u{1b}");
     b.wait_address(&server.url("/b"));
 }
 
@@ -322,4 +361,452 @@ fn dialogs_do_not_lock_the_browser() {
     wait_for("dialog again", || b.window.dialog().texts());
     b.answer(true);
     b.wait_titles(&["yes", "A"]);
+}
+
+fn questions_are_answered_with_the_keyboard() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/alert")]);
+    b.wait_titles(&["alert"]);
+    let dialog = b.window.dialog();
+    let page = || b.engine.view(b.window.active_page().expect("page")).expect("view");
+    let is_in_page = || {
+        let first = b.window.native().firstResponder();
+        first.is_some_and(|first| {
+            first.downcast_ref::<NSView>().is_some_and(|first| first.isDescendantOf(&page()))
+        })
+    };
+    // Escape says no, and this page asks again.
+    b.click_page("button");
+    assert!(wait_until(|| dialog.is_ready()));
+    assert!(!is_in_page(), "the page still has the keyboard");
+    b.plain_key(53, "\u{1b}");
+    assert!(!dialog.is_ready(), "Escape does nothing");
+    // Return says yes. macOS lets it press this button only in the window that the user is
+    // working in, and a test does not take the keyboard from the user.
+    let default = b.window.native().defaultButtonCell();
+    assert!(default.is_some_and(|cell| cell.title().to_string() == "OK"));
+    b.answer(true);
+    b.wait_titles(&["yes"]);
+    assert!(is_in_page(), "the page does not have the keyboard again");
+
+    // The answer to a prompt can be typed at once.
+    b.type_address(&server.url("/name"));
+    b.wait_titles(&["name"]);
+    b.click_page("button");
+    assert!(wait_until(|| dialog.is_ready()));
+    dialog.input().currentEditor().expect("a cursor").setString(&NSString::from_str("Ada"));
+    b.plain_key(36, "\r");
+    b.wait_titles(&["Ada"]);
+    assert!(is_in_page(), "the page does not have the keyboard again");
+
+    // Whoever types an address goes on.
+    b.click_page("button");
+    assert!(b.press("l"));
+    assert!(wait_until(|| dialog.is_ready()));
+    assert!(b.window.is_typing_address(), "the question took the keyboard");
+    b.answer(false);
+    b.wait_titles(&["null"]);
+    assert!(b.window.is_typing_address(), "the page took the keyboard");
+}
+
+/// The place of a view in the window.
+fn place(view: &NSView) -> NSRect {
+    view.convertRect_toView(view.bounds(), None)
+}
+
+fn tabs_take_the_place_of_the_title_bar() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/a")]);
+    b.wait_titles(&["A"]);
+    let window = b.window.native();
+    window.layoutIfNeeded();
+    let strip = b.window.tab_strip();
+    let (row, tab) = (place(&strip.view), place(&strip.title(0).expect("tab")));
+    // On a small screen macOS makes the window lower than we asked for.
+    let top = window.frame().size.height;
+    assert_eq!(row.origin.y + row.size.height, top, "the tabs start at the top: {row:?}");
+    for button in [NSWindowButton::CloseButton, NSWindowButton::ZoomButton] {
+        let button = place(&window.standardWindowButton(button).expect("button"));
+        let middle = |area: NSRect| area.origin.y + area.size.height / 2.0;
+        assert!((middle(button) - middle(row)).abs() < 1.5, "{button:?} {row:?}");
+        assert!(button.origin.x + button.size.width + 4.0 < tab.origin.x, "{button:?} {tab:?}");
+    }
+    // The empty part belongs to nobody, so it moves the window.
+    let empty = NSPoint::new(700.0, row.origin.y + row.size.height / 2.0);
+    let hit = window.contentView().expect("content").hitTest(empty);
+    assert!(hit.is_none_or(|view| view.mouseDownCanMoveWindow()));
+}
+
+/// Only what happens around it. A test should not fill the screen of a developer.
+fn full_screen_gives_the_tabs_all_the_space() {
+    let b = Browser::start(&[]);
+    let window = b.window.native();
+    let left = || {
+        window.layoutIfNeeded();
+        place(&b.window.tab_strip().title(0).expect("tab")).origin.x
+    };
+    let (normal, toolbar) = (left(), window.toolbar().expect("toolbar"));
+    let window = window.downcast_ref::<queen_engine_webkit::native::ShellWindow>().expect("ours");
+    window.full_screen(true);
+    assert!(left() < 40.0 && !toolbar.isVisible());
+    window.full_screen(false);
+    assert!(left() == normal && toolbar.isVisible());
+}
+
+/// Real clicks, at the places where a person would click. The tabs are where macOS has
+/// its title bar, and the address is a field that nobody sees until it is used.
+fn mouse_reaches_every_control() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/a"), server.url("/b")]);
+    b.wait_titles(&["A", "B"]);
+    b.window.native().layoutIfNeeded();
+    let tab = |index| b.window.tab_strip().title(index).expect("tab");
+    for index in [1, 0] {
+        b.click_view(&tab(index));
+        assert!(wait_until(|| b.window.active_tab() == Some(index)), "tab {index}");
+    }
+    b.wait_address(&server.url("/a"));
+    b.click_view(b.window.toolbar().pill());
+    assert!(b.window.is_typing_address(), "a click on the address starts typing");
+    let editor = b.window.native().firstResponder().expect("focus");
+    let editor = editor.downcast_ref::<objc2_app_kit::NSText>().expect("editor");
+    // The next click goes to the editor of macOS, which puts the cursor there.
+    assert_eq!(editor.selectedRange().length, server.url("/a").len(), "everything is selected");
+}
+
+/// What the engine says about its list of trackers. It can be missing or late in a test.
+fn show_blocking(b: &Browser, blocks_trackers: Option<bool>) {
+    b.window.show(&ViewModel { blocks_trackers, ..b.window.shown() });
+}
+
+fn new_tab_shows_the_start_view() {
+    let server = Server::start(site);
+    let b = Browser::start(&[]);
+    let start = b.window.start_view();
+    assert!(start.is_open() && b.window.is_typing_address());
+    assert!(b.window.toolbar().pill().isHidden(), "one field is enough");
+    show_blocking(&b, Some(true));
+    assert_eq!(start.count(), "No trackers blocked yet");
+    show_blocking(&b, Some(false));
+    assert!(start.count().starts_with("Trackers are not blocked."));
+    b.type_address(&server.url("/slow"));
+    assert!(wait_until(|| !server.requests("/slow").is_empty()));
+    // The address is on its way, and the user sees which one.
+    assert!(!start.is_open() && !b.window.toolbar().pill().isHidden());
+    assert_eq!(b.window.address_text(), server.url("/slow"));
+    b.wait_titles(&["slow"]);
+    assert!(start.view.isHidden(), "the page is on screen");
+    b.shell.run(Command::NewPrivateTab);
+    assert!(start.is_open() && start.bookmarks().is_empty());
+    assert_eq!(b.window.tab_titles(), ["slow", "Private tab"]);
+}
+
+/// Real keys, from the letter to the page that opens.
+fn suggestions_while_typing() {
+    let (server, folder) = (Server::start(site), Folder::new("typing"));
+    let b = Browser::start_in(Some(&folder.0), &[server.url("/a")], (1000.0, 700.0));
+    b.wait_titles(&["A"]);
+    b.wait_address(&server.url("/a"));
+    b.type_address(&server.url("/b"));
+    b.wait_titles(&["B"]);
+    let wait_visits = |count| {
+        let text = || std::fs::read_to_string(folder.0.join("history")).unwrap_or_default();
+        assert!(wait_until(|| text().lines().count() == count), "{}", text());
+    };
+    wait_visits(2);
+
+    let paths = || -> Vec<_> {
+        b.window.suggestions().texts().into_iter().map(|[_, _, path]| path).collect()
+    };
+    assert!(b.press("l"));
+    for letter in ["1", "2", "7"] {
+        b.plain_key(0, letter);
+    }
+    // The first row says what Enter does.
+    assert_eq!(b.window.suggestions().texts()[0], ["127", "Search with DuckDuckGo", ""]);
+    let found = ["".into(), "/b".into(), "/a".into()];
+    assert_eq!((b.window.address_text(), paths()), ("127".into(), found.to_vec()));
+    b.plain_key(125, "\u{F701}");
+    b.plain_key(125, "\u{F701}");
+    assert_eq!(b.window.address_text(), server.url("/a"), "the second one is chosen");
+    b.plain_key(53, "\u{1b}");
+    assert_eq!((b.window.address_text(), paths().len()), ("127".into(), 0));
+    assert!(b.window.is_typing_address(), "the first Escape only closes the list");
+    b.plain_key(0, ".");
+    b.plain_key(125, "\u{F701}");
+    b.plain_key(126, "\u{F700}");
+    assert_eq!(b.window.address_text(), "127.", "back to what was typed");
+    b.plain_key(125, "\u{F701}");
+    b.plain_key(125, "\u{F701}");
+    b.plain_key(36, "\r");
+    b.wait_titles(&["A"]);
+    assert!(paths().is_empty());
+
+    // A click works, too. The last visit comes first.
+    wait_visits(3);
+    assert!(b.press("l"));
+    b.plain_key(0, "1");
+    assert_eq!(paths(), ["", "/a", "/b"]);
+    b.window.native().layoutIfNeeded();
+    let (host, _) = b.window.suggestions().host(2).expect("the second page");
+    b.click_view(host);
+    b.wait_titles(&["B"]);
+}
+
+fn bookmarks_in_a_new_tab() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/a")]);
+    b.wait_titles(&["A"]);
+    b.wait_address(&server.url("/a"));
+    b.window.click(ToolbarButton::Star);
+    assert!(b.press("t"));
+    let start = b.window.start_view();
+    assert_eq!(start.bookmarks(), ["A"]);
+    b.window.native().layoutIfNeeded();
+    let row = start.rows().subviews().firstObject().expect("a row");
+    let middle = |view: &NSView| place(view).origin.x + place(view).size.width / 2.0;
+    assert!((middle(&row) - middle(&start.field)).abs() < 1.0);
+    assert!(!row.hasAmbiguousLayout(), "macOS may also put it beside the middle");
+    // In the smallest window, six of them get smaller, and none is cut off.
+    let bookmark = b.window.shown().bookmarks[0].clone();
+    b.window.show(&ViewModel { bookmarks: vec![bookmark; 6].into(), ..b.window.shown() });
+    b.window.native().setContentSize(NSSize::new(480.0, 420.0));
+    b.window.native().layoutIfNeeded();
+    let row = place(&start.rows().subviews().firstObject().expect("a row"));
+    assert!(row.origin.x > 0.0 && row.origin.x + row.size.width < 480.0, "{row:?}");
+    start.click_bookmark(0);
+    b.wait_titles(&["A", "A"]);
+    b.wait_site(&server.host());
+    assert_eq!(server.requests("/a").len(), 2);
+    assert!(b.press("d"));
+    assert!(b.press("t"));
+    assert!(start.bookmarks().is_empty());
+}
+
+/// The user could be in the middle of a password for the page around the frame.
+fn frames_of_other_sites_cannot_ask() {
+    let server = Server::start(site);
+    let frame = server.other_site_url("/asks");
+    let b = Browser::start(&[server.url(&format!("/around?{frame}"))]);
+    b.wait_titles(&["around"]);
+    let (window, dialog) = (b.window.native(), b.window.dialog());
+    let page = b.engine.view(b.window.active_page().expect("page")).expect("view");
+    assert!(window.makeFirstResponder(Some(&page)));
+    let answer = wait_for("an answer", || server.requests("/answer").pop());
+    assert_eq!(answer.path, "/answer?null");
+    assert_eq!(dialog.texts(), None);
+    assert!(window.firstResponder().is_some_and(|first| *first == **page), "it has the keyboard");
+    // A frame of the same site can, and so can the page itself, also while it loads.
+    for (path, what) in [("/around?/asks", "Password?"), ("/now", "Now")] {
+        b.type_address(&server.url(path));
+        assert!(wait_until(|| dialog.texts().is_some_and(|(_, text)| text == what)), "{path}");
+    }
+}
+
+/// The rules for its place are in `layout.rs`.
+fn window_opens_on_a_screen() {
+    let b = Browser::start(&[]);
+    let window = b.window.native();
+    assert!(window.frameAutosaveName().is_empty(), "a test keeps nothing on this Mac");
+    let size = NSSize::new(700.0, 400.0);
+    window.setFrame_display(NSRect::new(NSPoint::new(-9000.0, 9000.0), size), false);
+    b.window.put_on_a_screen();
+    let place = window.frame();
+    let shown = |screen: NSRect| NSIntersectionRect(place, screen) == place;
+    let screens = NSScreen::screens(window.mtm());
+    assert!(screens.iter().any(|screen| shown(screen.visibleFrame())), "{place:?}");
+    assert_eq!(place.size, size);
+}
+
+fn control_tab_switches_tabs() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/greedy"), server.url("/b")]);
+    b.wait_titles(&["greedy", "B"]);
+    // macOS offers keys with Control to the window in front first, as it does with Command.
+    let press = |text: &str, flags| b.window.native().performKeyEquivalent(&b.key(48, text, flags));
+    let control = NSEventModifierFlags::Control;
+    assert!(press("\t", control));
+    assert_eq!(b.window.active_tab(), Some(1));
+    assert!(press("\u{19}", control | NSEventModifierFlags::Shift));
+    assert_eq!(b.window.active_tab(), Some(0));
+    assert_eq!(b.window.tab_titles()[0], "greedy", "the page did not see the key");
+}
+
+fn view_of(host: &str, address: &str) -> ViewModel {
+    let site = Some(Site { host: host.into(), encrypted: true });
+    ViewModel { site, address: address.into(), address_version: 100, ..ViewModel::default() }
+}
+
+fn address_shows_site_and_rest() {
+    let b = Browser::start(&[]);
+    let toolbar = b.window.toolbar();
+    let texts = || (b.window.site_text(), toolbar.rest().stringValue().to_string());
+    let mut view = view_of("a.test", "https://a.test/tea?x=1");
+    b.window.show(&view);
+    assert_eq!(texts(), ("a.test".into(), "/tea?x=1".into()));
+    assert!(toolbar.private().isHidden() && toolbar.zoom().is_empty());
+    // While the next page loads, the site on screen stays in front.
+    (view.address, view.address_pending) = ("https://b.test/".into(), true);
+    (view.private, view.zoom) = (true, Some(110));
+    b.window.show(&view);
+    assert_eq!(texts(), ("a.test".into(), "  →  https://b.test/".into()));
+    assert!(!toolbar.private().isHidden() && toolbar.zoom() == "110%");
+}
+
+fn find_bar() {
+    let b = Browser::start(&[]);
+    let bar = b.window.find_bar();
+    let mut view = view_of("a.test", "https://a.test/");
+    b.window.show(&view);
+    assert_eq!(bar.text(), None);
+    view.find = Some(Find { text: "tea".into(), missing: false });
+    b.window.show(&view);
+    b.window.focus_find();
+    assert!(bar.field.currentEditor().is_some());
+    assert_eq!(bar.text(), Some(("tea".into(), false)));
+    view.find = Some(Find { text: "tea".into(), missing: true });
+    b.window.show(&view);
+    assert_eq!(bar.text(), Some(("tea".into(), true)));
+    b.window.native().layoutIfNeeded();
+    let (bar, page) = (place(&bar.view), place(b.window.page_area()));
+    assert!(bar.origin.x > page.origin.x && bar.origin.y > page.origin.y, "{bar:?} {page:?}");
+    assert!(bar.origin.x + bar.size.width < page.size.width, "{bar:?} {page:?}");
+}
+
+fn messages_have_a_button() {
+    let b = Browser::start(&[]);
+    let mut view = view_of("a.test", "https://a.test/");
+    view.message = Some(Message::new("Hello").with_button("Open", Command::ToggleAssistant));
+    b.window.show(&view);
+    assert_eq!(b.window.message_text().as_deref(), Some("Hello"));
+    let assistant = b.window.assistant_area();
+    assert!(assistant.isHiddenOrHasHiddenAncestor());
+    assert!(b.window.message_bar().click_button());
+    assert!(!assistant.isHiddenOrHasHiddenAncestor(), "the button did its work");
+    view.message = Some(Message::new("Bye"));
+    b.window.show(&view);
+    assert!(!b.window.message_bar().click_button(), "this one has no button");
+    view.message = None;
+    b.window.show(&view);
+    assert_eq!(b.window.message_text(), None);
+}
+
+fn shield_panel() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/a")]);
+    b.wait_titles(&["A"]);
+    b.wait_site(&server.host());
+    let shield = b.window.shield();
+    assert_eq!(shield.texts(), None);
+    b.window.click(ToolbarButton::Shield);
+    for (blocks, what) in
+        [(None, "Trackers are not blocked yet."), (Some(false), "Trackers are not blocked.")]
+    {
+        show_blocking(&b, blocks);
+        let [_, _, count, why] = shield.texts().expect("the panel is open");
+        assert!(count == what && why.starts_with("The list of trackers"), "{count} {why}");
+        b.click_view(&shield.trackers);
+        assert_eq!(shield.switches(), (false, false), "the switch is off and cannot be used");
+        assert_eq!(b.window.message_text(), None);
+    }
+    show_blocking(&b, Some(true));
+    let [site, connection, count, hosts] = shield.texts().expect("the panel is open");
+    assert_eq!((site, hosts), (server.host(), String::new()));
+    assert!(connection.starts_with("Not secure") && count.starts_with("No trackers"));
+    assert_eq!(shield.switches(), (true, false), "trackers are blocked, and calls are, too");
+    shield.click_trackers();
+    shield.click_calls();
+    assert_eq!(shield.switches(), (false, true));
+    // It counts for the next document.
+    assert!(b.window.message_text().is_some_and(|text| text.contains("reload")));
+    let before = server.requests("/a").len();
+    assert!(b.window.message_bar().click_button());
+    assert!(wait_until(|| shield.texts().is_none()), "the new document closes it");
+    assert_eq!(server.requests("/a").len(), before + 1);
+    b.wait_site(&server.host());
+    // Escape closes it, although the page has the cursor. So does a click beside it.
+    b.window.click(ToolbarButton::Shield);
+    assert_eq!(shield.switches(), (false, true));
+    b.plain_key(53, "\u{1b}");
+    assert!(wait_until(|| shield.texts().is_none()));
+    b.window.click(ToolbarButton::Shield);
+    b.click_view(b.window.page_area());
+    assert!(wait_until(|| shield.texts().is_none()));
+
+    let mut view = view_of("a.test", "https://a.test/");
+    (view.shield, view.blocks_trackers) = (true, Some(true));
+    view.blocked = (0..15).map(|n| format!("t{n}.test")).collect();
+    b.window.show(&view);
+    let [_, connection, count, hosts] = shield.texts().expect("the panel is open");
+    assert_eq!(connection, "The connection is encrypted.");
+    assert_eq!(count, "15 trackers blocked on this page:");
+    assert!(hosts.starts_with("t0.test\nt1.test\n") && hosts.ends_with("\nand 7 more"));
+}
+
+/// Every part of the text on the start view of a private tab.
+fn private_tabs_keep_their_promise() {
+    let (server, folder) = (Server::start(site), Folder::new("promise"));
+    let b = Browser::start_in(Some(&folder.0), &[server.url("/count")], (1000.0, 700.0));
+    b.wait_titles(&["1 1"]);
+    // A page counts as visited when it has confirmed its address, a moment after its title.
+    b.wait_site(&server.host());
+    b.type_address(&server.url("/count"));
+    b.wait_titles(&["2 2"]);
+    b.wait_site(&server.host());
+    let open = |titles: &[&str]| {
+        assert!(b.press("N"));
+        b.type_address(&server.url("/count"));
+        b.wait_titles(titles);
+    };
+    // Cookies and site data: not those of the normal tabs, the same in all private tabs,
+    // and gone with the last of them.
+    open(&["2 2", "1 1"]);
+    open(&["2 2", "1 1", "2 2"]);
+    b.window.click_tab_close(1);
+    open(&["2 2", "2 2", "3 3"]);
+    b.window.click_tab_close(2);
+    b.window.click_tab_close(1);
+    open(&["2 2", "1 1"]);
+    // The history has only the two visits of the normal tab. The site saw all six.
+    let history = std::fs::read_to_string(folder.0.join("history")).expect("history");
+    assert_eq!(history.lines().count(), 2, "{history}");
+    assert_eq!(server.requests("/count").len(), 6);
+}
+
+fn place_for_the_assistant() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/a")]);
+    b.wait_titles(&["A"]);
+    let widths = || {
+        b.window.native().layoutIfNeeded();
+        let page = b.engine.view(b.window.active_page().expect("page")).expect("view");
+        (b.window.areas().0.size.width, page.frame().size.width)
+    };
+    assert_eq!(widths(), (1000.0, 1000.0));
+    assert!(b.press("j"));
+    assert_eq!(widths(), (659.0, 659.0), "the page makes room");
+    assert_eq!(place(b.window.assistant_area()).size.width, 340.0);
+    b.window.click(ToolbarButton::Ask);
+    assert_eq!(widths(), (1000.0, 1000.0));
+}
+
+/// VoiceOver reads these names.
+fn every_button_has_a_name() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/a")]);
+    b.wait_titles(&["A"]);
+    // The list of suggestions exists from the first letter on.
+    assert!(b.press("l"));
+    b.plain_key(0, "a");
+    let mut buttons = Vec::new();
+    let mut views = vec![b.window.native().contentView().expect("content")];
+    while let Some(view) = views.pop() {
+        views.extend(view.subviews());
+        buttons.extend(view.downcast::<objc2_app_kit::NSButton>().ok());
+    }
+    assert!(buttons.len() > 20, "{}", buttons.len());
+    for button in buttons.iter().filter(|button| !button.isHiddenOrHasHiddenAncestor()) {
+        let name = button.toolTip().or(Some(button.title())).unwrap_or_default();
+        assert!(!name.to_string().is_empty(), "{button:?}");
+    }
 }

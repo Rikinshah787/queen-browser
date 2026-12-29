@@ -68,20 +68,18 @@ pub fn start(options: Options, mtm: MainThreadMarker) -> Result<(), String> {
         std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     }
     let engine = Rc::new(WebKitEngine::new(mtm));
+    // Only the first run on a Mac waits here. Without this, no run would finish the list.
+    engine.wait_for_trackers();
     let session = engine.open_session(SessionKind::Temporary).map_err(|e| e.to_string())?;
     let (width, height) = options.window_size.unwrap_or((1280.0, 800.0));
     let size = NSSize::new(width, height);
-    let window = ShellWindow::new(size, |_| false, || {}, mtm);
-    window.setAlphaValue(0.0);
-    window.setIgnoresMouseEvents(true);
-    window.orderFrontRegardless();
     let this = Rc::new(Headless {
         engine: engine.clone(),
         session,
         script: options.script.unwrap_or_else(|| TEXT.into()),
         pictures: options.pictures,
         size,
-        window,
+        window: invisible_window(size, mtm),
         waiting: RefCell::new((1..).zip(options.addresses).collect()),
         open: RefCell::default(),
         failed: Cell::new(false),
@@ -90,6 +88,15 @@ pub fn start(options: Options, mtm: MainThreadMarker) -> Result<(), String> {
     engine.set_event_handler(Box::new(move |event| handler.on_event(event)));
     (0..options.at_once.unwrap_or(4)).for_each(|_| this.next(None));
     Ok(())
+}
+
+/// Holds pages that nobody can see or click.
+pub(crate) fn invisible_window(size: NSSize, mtm: MainThreadMarker) -> Retained<ShellWindow> {
+    let window = ShellWindow::new(size, |_| false, || {}, mtm);
+    window.setAlphaValue(0.0);
+    window.setIgnoresMouseEvents(true);
+    window.orderFrontRegardless();
+    window
 }
 
 impl Headless {

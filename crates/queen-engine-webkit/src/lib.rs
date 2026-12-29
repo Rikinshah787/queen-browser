@@ -10,6 +10,7 @@
 
 mod block;
 mod delegate;
+mod download;
 mod elements;
 mod engine;
 mod frames;
@@ -17,10 +18,12 @@ mod input;
 pub mod native;
 mod page;
 mod pending;
+mod print;
 mod reply;
 mod script;
 mod session;
 mod snapshot;
+mod trackers;
 mod view;
 
 pub use engine::WebKitEngine;

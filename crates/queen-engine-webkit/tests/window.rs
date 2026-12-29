@@ -2,12 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Attacks on the window by a page that looks like a public site. They are here and
-//! not in the app, because the app may not contain the call that imitates one.
+//! Attacks on the window by a page that looks like a public site, and a page that crashes in
+//! full screen. They are here and not in the app, because the app may not contain the calls
+//! for this.
 
 use std::process::ExitCode;
 use std::time::Duration;
 
+use queen_app::shell::Command;
 use queen_testkit::{Request, Response, Server, pump_for, wait_until};
 
 #[path = "../../queen-app/tests/support/mod.rs"]
@@ -17,13 +19,14 @@ mod app;
 mod support;
 
 use app::{Browser, run};
-use support::send_everything_to;
+use support::{kill_page, send_everything_to};
 
 fn main() -> ExitCode {
     run(&[
         ("s07_router_opens_from_a_public_page", router_opens_from_a_public_page),
         ("s07_public_page_gains_nothing_from_it", public_page_gains_nothing_from_it),
         ("s07_public_address_stays_refused", public_address_stays_refused),
+        ("crash_ends_full_screen", crash_ends_full_screen),
     ])
 }
 
@@ -32,6 +35,10 @@ fn site(r: &Request) -> Response {
     let (path, query) = r.path.split_once('?').unwrap_or((&r.path, ""));
     match path {
         "/shop" => Response::html("<title>shop</title>"),
+        "/video" => Response::html(
+            "<button onclick='document.body.requestFullscreen()'
+               style='position:fixed;inset:0;width:100%'>x</button><title>video</title>",
+        ),
         // Whenever the user leaves, it wants to open a local address of its own.
         "/grab" => Response::html(format!(
             "<title>grab</title><script>
@@ -107,4 +114,23 @@ fn public_address_stays_refused() {
     pump_for(Duration::from_millis(300));
     assert_eq!((b.window.active_page(), server.requests("/away").len()), (page, 1));
     assert!(server.requests("/stolen").is_empty());
+}
+
+fn crash_ends_full_screen() {
+    let server = Server::start(site);
+    let b = Browser::start(&[server.url("/video")]);
+    b.wait_titles(&["video"]);
+    let page = b.window.active_page().expect("page");
+    let view = b.engine.view(page).expect("view");
+    b.user_clicks_page();
+    assert!(wait_until(|| b.engine.is_full_screen(page)), "no full screen");
+    pump_for(Duration::from_secs(1));
+    kill_page(&view);
+    let area = b.window.page_area();
+    assert!(wait_until(|| view.isDescendantOf(area)), "the page is not back in the window");
+    assert_eq!(view.frame(), area.bounds());
+    assert_eq!(b.window.full_screen_sign(), None);
+    b.shell.run(Command::Reload);
+    let loads = || server.requests("/video").len() == 2;
+    assert!(wait_until(loads), "the page does not come again");
 }

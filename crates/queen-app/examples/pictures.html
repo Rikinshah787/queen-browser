@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>The balcony garden that waters itself</title>
+<style>
+  :root { color-scheme: light dark; --ink: #22281f; --soft: #667060; --paper: #fbfaf5; --card: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ece9df; --soft: #a3ab9b; --paper: #171a15; --card: #20241d; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 17px/1.6 ui-serif, Georgia, serif; }
+  header, main { max-width: 960px; margin: auto; padding: 0 32px; }
+  header { display: flex; gap: 28px; align-items: baseline; padding-top: 22px; padding-bottom: 18px;
+    font: 14px system-ui; color: var(--soft); }
+  header b { font: 600 21px ui-serif, Georgia, serif; color: var(--ink); margin-right: auto; }
+  .hero { display: grid; grid-template-columns: 5fr 6fr; background: var(--card);
+    border-radius: 18px; overflow: hidden; }
+  .hero div { padding: 40px 36px; align-self: center; }
+  .hero svg { width: 100%; height: 100%; display: block; }
+  small { font: 600 12px system-ui; letter-spacing: .08em; text-transform: uppercase; color: #5d8a4a; }
+  h1 { font-size: 38px; line-height: 1.13; margin: 10px 0 14px; letter-spacing: -.01em; }
+  .hero p, .cards p { color: var(--soft); }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 32px 0 48px; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 6px 0; }
+  .cards p { font-size: 15px; }
+  @media (max-width: 700px) { .hero, .cards { grid-template-columns: 1fr; } .hero svg { height: 220px; } }
+</style>
+<header><b>Garden Notes</b><span>Plants</span><span>Soil</span><span>Water</span><span>Tools</span></header>
+<main>
+  <section class="hero">
+    <div><small>Water</small><h1>The balcony garden that waters itself</h1>
+      <p>Two clay pots, one bottle and a piece of string are enough for a week away from home.</p></div>
+    <svg viewBox="0 0 480 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="480" height="380" fill="#dfe9cf"/><circle cx="360" cy="92" r="46" fill="#f5cd6b"/>
+      <path d="M0 268q120-54 240-14t240-22v148H0z" fill="#b9d09c"/><path d="M0 306q150-34 480 0v74H0z" fill="#94b476"/>
+      <g fill="#4c7a3c"><path d="M150 250q-62-40-54-116 62 24 60 116z"/><path d="M160 250q-14-92 40-142 30 74-28 142z"/><path d="M170 250q30-62 92-64-20 62-84 70z"/></g>
+      <path d="M112 246h104l-14 88h-76z" fill="#c8693e"/><path d="M106 236h116v20H106z" fill="#d97f52"/>
+      <g fill="#5f8f4c"><path d="M318 270q-40-20-38-66 38 12 42 62z"/><path d="M326 270q0-52 38-74 12 46-26 76z"/></g>
+      <path d="M290 266h70l-9 62h-52z" fill="#b65a33"/><path d="M285 258h80v15h-80z" fill="#cc7046"/>
+    </svg>
+  </section>
+  <section class="cards">
+    <div><small>Soil</small><h2>What worms do for free</h2><p>A handful of soil holds more life than a forest. This is how to feed it.</p></div>
+    <div><small>Plants</small><h2>Seven herbs for a dark kitchen</h2><p>Mint, chives and five others that ask for almost no sun.</p></div>
+    <div><small>Tools</small><h2>One good knife is enough</h2><p>How to choose it, keep it sharp, and what to leave in the shop.</p></div>
+  </section>
+</main>

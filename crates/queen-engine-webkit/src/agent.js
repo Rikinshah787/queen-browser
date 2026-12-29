@@ -8,7 +8,8 @@
   'use strict';
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const doc = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  const tell = (kind) => webkit.messageHandlers.queen.postMessage(kind + ':' + doc);
+  const tell = (kind, more = '') =>
+    webkit.messageHandlers.queen.postMessage(kind + ':' + doc + more);
 
   const numbers = new WeakMap();
   const elements = new Map();
@@ -52,8 +53,24 @@
     },
   });
 
+  // Hosts from which an element could not load something. The browser finds the blocked
+  // trackers among them. Requests of scripts, like `fetch`, cannot be seen here.
+  const failed = new Set();
+  const tellFailed = (host) => tell('failed', ':' + host);
+
   // A page can send fake events, so only events from the engine count.
-  addEventListener('pageshow', (e) => { if (e.isTrusted && e.persisted) tell('here'); });
+  addEventListener('error', (e) => {
+    const { currentSrc, src, href, data } = e.target;
+    const host = URL.parse(currentSrc || src || href || data)?.hostname;
+    if (!e.isTrusted || !host || failed.has(host) || failed.size >= 200) return;
+    failed.add(host);
+    tellFailed(host);
+  }, true);
+  addEventListener('pageshow', (e) => {
+    if (!e.isTrusted || !e.persisted) return;
+    tell('here');
+    failed.forEach(tellFailed);
+  });
   addEventListener('pagehide', (e) => { if (e.isTrusted) tell('gone'); });
   tell('here');
 })();
