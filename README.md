@@ -51,12 +51,13 @@ The app has only 3 MB, because the engine is already a part of macOS.
 |---|---|---|---|---|---|
 | Start and show a page, ms, lower is better | **257** | 232 | 409 | 441 | Beats Brave. Tie with System WebKit and Chrome |
 | Speedometer 3.1, web apps, points, higher is better | **55.8** | 56.2 | 59.7 | 63.1 | Tie with System WebKit. Loses to Brave and Chrome |
+| JetStream 3.0, heavy scripts, points, higher is better | **487** | 482 | 469 | 469 | Beats Brave and Chrome. Tie with System WebKit |
 
 Measured on one Mac (Apple M5, 24 GB, macOS 27.3) with Chrome 159, Brave 159 and Queen 0.2.0. Middle value of at least 5 valid runs in random order. "System WebKit" is an empty window with the engine of macOS, not Safari. A gap that is not larger than the spread of the runs counts as a tie.
 
 We measured this ourselves, and nobody outside the project has repeated it yet. Please do: here are the [script](bench/README.md) and the [raw data](bench/results), also for the tests that we lose.
 
-The numbers of this version for JetStream, for memory and for reading pages without a window are being measured. They follow here.
+The numbers of this version for memory and for reading pages without a window are being measured. They follow here.
 
 ## What is missing
 
